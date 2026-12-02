@@ -1,0 +1,1103 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style>
+<title>Marketplace submissions prototype</title>
+<meta name="description" content="Clickable prototype for submitting and updating dashboard cards, integrations, themes and advanced projects in the Home Assistant marketplace.">
+<meta name="robots" content="noindex, nofollow">
+</head><body>
+<meta name="claude:viewport-fit-sides" content="cover">
+<script>
+(function () {
+  var r = document.documentElement;
+  if (r.hasAttribute('data-theme')) return;
+  var m = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  var mine = m && m.matches ? 'dark' : 'light';
+  r.setAttribute('data-theme', mine);
+  if (m && m.addEventListener) m.addEventListener('change', function (e) {
+    if (r.getAttribute('data-theme') !== mine) return;
+    mine = e.matches ? 'dark' : 'light';
+    r.setAttribute('data-theme', mine);
+  });
+})();
+</script>
+<link rel="stylesheet" href="components/bundle.css">
+<script src="components/lib/ha-icons-1.js"></script>
+<script src="components/lib/ha-icons-2.js"></script>
+<script src="components/lib/ha-translations.js"></script>
+<script src="components/bundle.js"></script>
+<style>
+/* Layout: a Home Assistant app bar over one centered column; the submission flow adds a step list on the left.
+   Every color is a Home Assistant design system token; the fallbacks only show until the system has loaded. */
+:root, body {
+  --page: var(--primary-background-color, #fafafa);
+  --surface: var(--card-background-color, #ffffff);
+  --text: var(--primary-text-color, #212121);
+  --muted: var(--secondary-text-color, #5e5e5e);
+  --line: var(--divider-color, #e0e0e0);
+  --link: var(--ha-color-text-link, #0079a3);
+  --mono: var(--ha-font-family-code, ui-monospace, SFMono-Regular, Menlo, monospace);
+  --gutter-l: max(16px, env(safe-area-inset-left, 0px));
+  --gutter-r: max(16px, env(safe-area-inset-right, 0px));
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]), :root:not([data-theme="light"]) body {
+    --page: var(--primary-background-color, #111111);
+    --surface: var(--card-background-color, #1c1c1c);
+    --text: var(--primary-text-color, #e1e1e1);
+    --muted: var(--secondary-text-color, #9b9b9b);
+    --line: var(--divider-color, #333333);
+    --link: var(--ha-color-text-link, #4fc3f7);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"], :root[data-theme="dark"] body {
+  --page: var(--primary-background-color, #111111);
+  --surface: var(--card-background-color, #1c1c1c);
+  --text: var(--primary-text-color, #e1e1e1);
+  --muted: var(--secondary-text-color, #9b9b9b);
+  --line: var(--divider-color, #333333);
+  --link: var(--ha-color-text-link, #4fc3f7);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { background: var(--page); color: var(--text); font-family: var(--ha-font-family-body, Roboto, system-ui, sans-serif); font-size: var(--ha-font-size-m, 14px); }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--surface); }
+h1, h2, h3 { margin: 0; text-wrap: balance; }
+h1 { font-size: var(--ha-font-size-2xl, 24px); font-weight: var(--ha-font-weight-normal, 400); line-height: var(--ha-line-height-condensed, 1.2); }
+h2, h3 { font-size: var(--ha-font-size-l, 16px); font-weight: var(--ha-font-weight-medium, 500); line-height: var(--ha-line-height-condensed, 1.2); }
+h2.sec { font-size: var(--ha-font-size-xl, 20px); }
+a { color: var(--link); text-decoration: none; font-weight: var(--ha-font-weight-medium, 500); }
+a:hover { text-decoration: underline; }
+:focus-visible { outline: 2px solid var(--ha-color-focus, #009ac7); outline-offset: 2px; }
+.mono { font-family: var(--mono); }
+.muted { color: var(--muted); }
+.note { font-size: var(--ha-font-size-s, 12px); color: var(--muted); line-height: var(--ha-line-height-normal, 1.6); }
+.lead { margin: 0; line-height: var(--ha-line-height-normal, 1.6); color: var(--muted); max-width: 68ch; }
+.head { display: flex; flex-direction: column; gap: 8px; }
+.row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.spread { display: flex; gap: 16px; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; }
+
+/* app bar */
+.bar { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; height: 56px; display: flex; align-items: center; gap: 12px; padding-left: var(--gutter-l); padding-right: var(--gutter-r); background: var(--surface); border-bottom: 1px solid var(--line); }
+.logo { color: var(--primary-color, #009ac7); flex: none; }
+.brand { display: flex; align-items: baseline; gap: 8px; flex: 1; min-width: 0; }
+.brand b { font-size: var(--ha-font-size-xl, 20px); font-weight: var(--ha-font-weight-normal, 400); white-space: nowrap; }
+.brand span { color: var(--muted); white-space: nowrap; }
+.barlink { border: 0; background: none; padding: 8px 4px; font: inherit; font-weight: var(--ha-font-weight-medium, 500); color: var(--link); cursor: pointer; white-space: nowrap; }
+.barlink:hover { text-decoration: underline; }
+.userbtn { display: flex; align-items: center; gap: 8px; border: 0; background: none; padding: 4px; border-radius: var(--ha-border-radius-pill, 999px); font: inherit; color: inherit; cursor: pointer; }
+.avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--ha-color-fill-primary-normal-resting); color: var(--ha-color-on-primary-normal); display: flex; align-items: center; justify-content: center; font-weight: var(--ha-font-weight-medium, 500); }
+.menu { position: absolute; right: var(--gutter-r); top: 52px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--ha-border-radius-lg, 12px); box-shadow: var(--ha-box-shadow-m, 0 8px 24px rgba(0,0,0,.14)); padding: 4px; min-width: 180px; z-index: 10; }
+.menu button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; text-align: left; background: none; border: 0; padding: 8px 12px; border-radius: 8px; font: inherit; color: inherit; cursor: pointer; }
+.menu button:hover { background: var(--ha-color-fill-neutral-quiet-hover); }
+
+/* layout */
+.wrap { max-width: 1180px; margin: 0 auto; padding-block: 40px 112px; padding-left: max(40px, env(safe-area-inset-left, 0px)); padding-right: max(40px, env(safe-area-inset-right, 0px)); display: flex; gap: 48px; align-items: flex-start; }
+.page { max-width: 1040px; margin: 0 auto; padding-block: 40px 112px; padding-left: max(40px, env(safe-area-inset-left, 0px)); padding-right: max(40px, env(safe-area-inset-right, 0px)); display: flex; flex-direction: column; gap: 24px; }
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 24px; }
+.signin { max-width: 560px; margin: 0 auto; padding-block: 80px; padding-left: var(--gutter-l); padding-right: var(--gutter-r); display: flex; flex-direction: column; gap: 24px; }
+.signin ha-button { width: 100%; }
+
+/* steps */
+.stepper { width: 220px; flex: none; display: flex; flex-direction: column; gap: 4px; position: sticky; top: calc(env(safe-area-inset-top, 0px) + 88px); }
+.stepper .repo { font-size: var(--ha-font-size-s, 12px); color: var(--muted); padding: 0 12px 8px; overflow-wrap: anywhere; font-family: var(--mono); }
+.step { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 12px; border: 0; border-radius: var(--ha-border-radius-lg, 12px); background: transparent; text-align: left; font: inherit; color: var(--muted); cursor: default; }
+.step .n { width: 24px; height: 24px; flex: none; border-radius: 50%; border: 2px solid var(--line); color: var(--muted); display: flex; align-items: center; justify-content: center; font-size: var(--ha-font-size-s, 12px); font-weight: var(--ha-font-weight-medium, 500); }
+.step.done { color: var(--text); cursor: pointer; }
+.step.done:hover { background: var(--ha-color-fill-neutral-quiet-hover); }
+.step.done .n { border-color: var(--ha-color-fill-primary-loud-resting); background: var(--ha-color-fill-primary-loud-resting); color: var(--ha-color-on-primary-loud); }
+.step.cur { background: var(--ha-color-fill-primary-normal-resting); color: var(--text); font-weight: var(--ha-font-weight-medium, 500); }
+.step.cur .n { border-color: var(--primary-color, #009ac7); color: var(--ha-color-on-primary-normal); }
+.mstep { display: none; flex-direction: column; gap: 8px; }
+.mstep .top { display: flex; justify-content: space-between; gap: 8px; font-size: var(--ha-font-size-s, 12px); color: var(--muted); }
+
+/* cards */
+ha-card.hc { display: block; overflow: hidden; }
+.cpad { padding: 16px; display: flex; flex-direction: column; gap: 20px; }
+.cardhead { padding: 12px 16px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.cols2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.cols3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+
+/* footer of a step */
+.foot { display: flex; gap: 12px; justify-content: space-between; align-items: center; padding-top: 20px; border-top: 1px solid var(--line); }
+.foot .r { display: flex; gap: 12px; align-items: center; }
+
+/* fields */
+.field { display: flex; flex-direction: column; gap: 8px; }
+.flabel { font-weight: var(--ha-font-weight-medium, 500); }
+.help { font-size: var(--ha-font-size-s, 12px); line-height: var(--ha-line-height-normal, 1.6); color: var(--muted); }
+.errtxt { font-size: var(--ha-font-size-s, 12px); color: var(--ha-color-on-danger-normal, #b3261e); }
+.urlrow { display: flex; gap: 12px; align-items: center; }
+.urlrow ha-input { flex: 1; min-width: 0; }
+.pill { font-size: var(--ha-font-size-s, 12px); font-weight: var(--ha-font-weight-medium, 500); border-radius: var(--ha-border-radius-pill, 999px); padding: 2px 8px; white-space: nowrap; }
+.pill.blue { background: var(--ha-color-fill-primary-normal-resting); color: var(--ha-color-on-primary-normal); }
+.pill.req { background: var(--ha-color-fill-neutral-normal-resting); color: var(--ha-color-on-neutral-normal); }
+.suggwrap { position: relative; }
+.sugg { position: absolute; left: 0; right: 0; top: calc(100% - 4px); background: var(--surface); border: 1px solid var(--line); border-radius: var(--ha-border-radius-lg, 12px); box-shadow: var(--ha-box-shadow-m, 0 8px 24px rgba(0,0,0,.14)); padding: 4px; z-index: 4; }
+.sugg button { display: block; width: 100%; min-height: 40px; text-align: left; border: 0; background: none; padding: 8px 12px; border-radius: 8px; font: inherit; color: inherit; cursor: pointer; }
+.sugg button:hover { background: var(--ha-color-fill-neutral-quiet-hover); }
+.lnk { border: 0; background: none; padding: 2px 0; font: inherit; font-weight: var(--ha-font-weight-medium, 500); color: var(--link); cursor: pointer; }
+.lnk:hover { text-decoration: underline; }
+details summary { cursor: pointer; color: var(--link); font-weight: var(--ha-font-weight-medium, 500); }
+
+/* status */
+.dot { width: 24px; height: 24px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+.dot.sm { width: 20px; height: 20px; }
+.s-ok { background: var(--ha-color-fill-success-normal-resting); color: var(--ha-color-on-success-normal); }
+.s-warn { background: var(--ha-color-fill-warning-normal-resting); color: var(--ha-color-on-warning-normal); }
+.s-fail { background: var(--ha-color-fill-danger-normal-resting); color: var(--ha-color-on-danger-normal); }
+.s-skip { background: var(--ha-color-fill-neutral-normal-resting); color: var(--ha-color-on-neutral-normal); }
+.s-wait { background: var(--ha-color-fill-primary-normal-resting); color: var(--ha-color-on-primary-normal); }
+.rows { margin: 0; padding: 0; list-style: none; }
+.rows li { display: flex; gap: 12px; align-items: flex-start; padding: 12px 16px; border-top: 1px solid var(--line); }
+.rows li:first-child { border-top: 0; }
+.rows .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.rows .k { font-weight: var(--ha-font-weight-medium, 500); }
+.rows .v { line-height: var(--ha-line-height-normal, 1.6); color: var(--muted); }
+.rows .fix { flex: none; padding-top: 2px; }
+.rows .lab { flex: none; font-size: var(--ha-font-size-s, 12px); color: var(--muted); padding-top: 3px; min-width: 64px; text-align: right; }
+
+/* facts */
+dl.facts { margin: 0; }
+dl.facts > div { display: grid; grid-template-columns: 220px minmax(0, 1fr) 200px; gap: 16px; padding: 12px 16px; border-top: 1px solid var(--line); align-items: baseline; }
+dl.facts > div:first-child { border-top: 0; }
+dl.facts dt { color: var(--muted); }
+dl.facts dd { margin: 0; line-height: var(--ha-line-height-normal, 1.6); }
+dl.facts dd.src { font-size: var(--ha-font-size-s, 12px); color: var(--muted); text-align: right; font-family: var(--mono); }
+dl.kv { margin: 0; }
+dl.kv > div { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+dl.kv dt { color: var(--muted); }
+dl.kv dd { margin: 0; text-align: right; }
+
+/* images */
+.drop { border: 2px dashed var(--line); border-radius: var(--ha-border-radius-xl, 16px); background: var(--surface); padding: 24px; display: flex; align-items: center; gap: 16px; }
+.drop.over { border-color: var(--primary-color, #009ac7); background: var(--ha-color-fill-primary-quiet-resting); }
+.drop .ic { width: 48px; height: 48px; border-radius: 50%; background: var(--ha-color-fill-primary-normal-resting); color: var(--ha-color-on-primary-normal); display: flex; align-items: center; justify-content: center; flex: none; }
+.pv { aspect-ratio: 3 / 2; max-width: 100%; background: var(--ha-color-fill-neutral-quiet-resting); display: flex; align-items: center; justify-content: center; overflow: hidden; color: var(--muted); }
+.pv img { width: 100%; height: 100%; object-fit: contain; }
+.imgbody { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.imgbody ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.imgbody li { display: flex; gap: 8px; align-items: flex-start; line-height: var(--ha-line-height-normal, 1.6); color: var(--muted); }
+.imgbody li b { font-weight: var(--ha-font-weight-medium, 500); color: var(--text); }
+
+/* listings */
+.lrow { display: flex; gap: 16px; align-items: center; padding: 16px; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.lrow:first-child { border-top: 0; }
+.tile { width: 40px; height: 40px; flex: none; border-radius: var(--ha-border-radius-lg, 12px); background: var(--ha-color-fill-neutral-normal-resting); color: var(--ha-color-on-neutral-normal); display: flex; align-items: center; justify-content: center; }
+.tile.big { width: 72px; height: 72px; border-radius: var(--ha-border-radius-xl, 16px); }
+.typetag { font-size: var(--ha-font-size-s, 12px); border-radius: var(--ha-border-radius-pill, 999px); padding: 1px 8px; background: var(--ha-color-fill-neutral-normal-resting); color: var(--ha-color-on-neutral-normal); }
+.st { height: 28px; display: inline-flex; align-items: center; gap: 4px; padding: 0 12px; border-radius: var(--ha-border-radius-pill, 999px); font-size: var(--ha-font-size-s, 12px); font-weight: var(--ha-font-weight-medium, 500); white-space: nowrap; }
+.st.primary { background: var(--ha-color-fill-primary-normal-resting); color: var(--ha-color-on-primary-normal); }
+.st.success { background: var(--ha-color-fill-success-normal-resting); color: var(--ha-color-on-success-normal); }
+.st.warning { background: var(--ha-color-fill-warning-normal-resting); color: var(--ha-color-on-warning-normal); }
+.st.neutral { background: var(--ha-color-fill-neutral-normal-resting); color: var(--ha-color-on-neutral-normal); }
+.action { background: var(--surface); border: 1px solid var(--line); border-radius: var(--ha-border-radius-lg, 12px); padding: 16px; display: flex; gap: 16px; align-items: flex-start; text-align: left; font: inherit; color: inherit; cursor: pointer; transition: background var(--ha-animation-duration-fast, 150ms) ease-out; }
+.action:hover { background: var(--ha-color-fill-neutral-quiet-hover); }
+.action .ic { width: 40px; height: 40px; flex: none; border-radius: 50%; background: var(--ha-color-fill-primary-normal-resting); color: var(--ha-color-on-primary-normal); display: flex; align-items: center; justify-content: center; }
+.action.danger .ic { background: var(--ha-color-fill-danger-normal-resting); color: var(--ha-color-on-danger-normal); }
+.action .t { font-size: var(--ha-font-size-l, 16px); font-weight: var(--ha-font-weight-medium, 500); }
+.action.danger .t { color: var(--ha-color-on-danger-normal); }
+.action .d { line-height: var(--ha-line-height-normal, 1.6); color: var(--muted); }
+.action .rule { font-size: var(--ha-font-size-s, 12px); display: flex; align-items: center; gap: 4px; color: var(--muted); }
+.action .rule.auto ha-icon { color: var(--ha-color-on-success-normal); }
+.crumbs { display: flex; align-items: center; gap: 4px; font-size: var(--ha-font-size-s, 12px); color: var(--muted); flex-wrap: wrap; }
+.crumbs button { border: 0; background: none; padding: 4px 0; font: inherit; font-weight: var(--ha-font-weight-medium, 500); color: var(--link); cursor: pointer; }
+.diff { display: grid; grid-template-columns: 200px minmax(0, 1fr) minmax(0, 1fr); gap: 16px; padding: 12px 16px; border-top: 1px solid var(--line); align-items: baseline; }
+.cardhead + .diff { border-top: 0; }
+.diff .from { color: var(--muted); text-decoration: line-through; }
+.num { width: 24px; height: 24px; flex: none; border-radius: 50%; background: var(--ha-color-fill-primary-normal-resting); color: var(--ha-color-on-primary-normal); font-size: var(--ha-font-size-s, 12px); font-weight: var(--ha-font-weight-medium, 500); display: flex; align-items: center; justify-content: center; }
+.welcome-steps { margin: 0; padding: 16px 0 0; list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; border-top: 1px solid var(--line); }
+.welcome-steps li { display: flex; gap: 12px; align-items: flex-start; }
+.donemark { width: 56px; height: 56px; }
+
+/* toast and prototype controls */
+.toast { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--ha-color-fill-neutral-loud-resting, #323232); color: var(--ha-color-on-neutral-loud, #ffffff); padding: 12px 16px; border-radius: var(--ha-border-radius-lg, 12px); z-index: 20; box-shadow: var(--ha-box-shadow-l, 0 8px 24px rgba(0,0,0,.2)); max-width: calc(100% - 32px); }
+.proto { position: fixed; right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 15; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.proto .panel { width: min(320px, calc(100vw - 32px)); }
+.panelin { padding: 16px; display: flex; flex-direction: column; gap: 12px; line-height: var(--ha-line-height-normal, 1.6); }
+
+@media (max-width: 900px) {
+  .wrap, .page { padding-block: 20px 112px; padding-left: var(--gutter-l); padding-right: var(--gutter-r); gap: 24px; }
+  .wrap { gap: 0; }
+  .stepper { display: none; }
+  .mstep { display: flex; }
+  .hide-n { display: none; }
+  .cols2, .cols3, .welcome-steps { grid-template-columns: minmax(0, 1fr); }
+  dl.facts > div { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  dl.facts dd.src { text-align: left; }
+  .diff { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .drop { flex-direction: column; text-align: center; }
+  .foot, .foot .r { flex-direction: column-reverse; align-items: stretch; }
+  .foot .note { text-align: center; }
+  .urlrow { flex-direction: column; align-items: stretch; }
+  .signin { padding-block: 32px 48px; }
+  .proto { right: auto; left: calc(12px + env(safe-area-inset-left, 0px)); bottom: calc(12px + env(safe-area-inset-bottom, 0px)); align-items: flex-start; }
+}
+@media (prefers-reduced-motion: reduce) { .action { transition: none; } }
+</style>
+
+<ha-demo-hass style="display: block"><div id="app"></div></ha-demo-hass>
+
+<script>
+(function () {
+'use strict';
+
+/* ---------- icons ---------- */
+const I = {
+  check: 'mdi:check', x: 'mdi:close', alert: 'mdi:alert-outline', info: 'mdi:information-outline', minus: 'mdi:minus', clock: 'mdi:clock-outline',
+  logo: 'mdi:home-assistant', github: 'mdi:github', repo: 'mdi:source-repository', refresh: 'mdi:refresh', upload: 'mdi:upload', ext: 'mdi:open-in-new',
+  dash: 'mdi:view-dashboard-outline', palette: 'mdi:palette-outline', puzzle: 'mdi:puzzle-outline', code: 'mdi:code-braces', plus: 'mdi:plus',
+  chev: 'mdi:chevron-right', tag: 'mdi:tag-outline', edit: 'mdi:pencil-outline', move: 'mdi:folder-move-outline', trash: 'mdi:delete-outline',
+  user: 'mdi:account-outline', search: 'mdi:magnify', image: 'mdi:image-outline', star: 'mdi:star-outline', logout: 'mdi:logout'
+};
+function ic(name, size, slot) {
+  return '<ha-icon' + (slot ? ' slot="' + slot + '"' : '') + ' icon="' + I[name] + '" style="--mdc-icon-size:' + (size || 24) + 'px"></ha-icon>';
+}
+const ST_ICON = { ok: 'check', warn: 'alert', fail: 'x', skip: 'minus', wait: 'clock' };
+const ST_LABEL = { ok: 'Passed', warn: 'Warning', fail: 'Blocking', run: 'Checking', skip: 'Waiting', wait: 'In review' };
+function sdot(s, small) {
+  if (s === 'run') return '<span class="dot' + (small ? ' sm' : '') + '"><ha-spinner size="tiny" aria-label="Checking"></ha-spinner></span>';
+  return '<span class="dot ' + (small ? 'sm ' : '') + 's-' + s + '" role="img" aria-label="' + ST_LABEL[s] + '">' + ic(ST_ICON[s], small ? 14 : 16) + '</span>';
+}
+function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function iconPath(name) { try { const HA = window.HomeAssistant; return HA && HA.iconPath ? HA.iconPath(name) : ''; } catch (e) { return ''; } }
+
+/* ---------- mocked GitHub ---------- */
+const REPOS = {
+  'sofie-vdb/window-sensor-card': { name: 'Window Sensor Card', desc: 'Shows which windows are open, room by room.', type: 'card', release: 'v0.3.0', released: '4 days ago', stars: 21, file: 'window-sensor-card.js', detectFrom: ['dist/window-sensor-card.js', 'hacs.json'], minHA: '2025.6.0', license: 'MIT', topics: [], scenario: 'topics' },
+  'sofie-vdb/air-quality-sensor': { name: 'Air Quality Sensor', desc: 'Local integration for DIY air quality sensors on your network.', type: 'integration', release: 'v1.0.0', released: 'yesterday', stars: 9, file: 'custom_components/air_quality_sensor', detectFrom: ['custom_components/air_quality_sensor/manifest.json'], minHA: '2025.9.0', license: 'Apache-2.0', topics: ['home-assistant', 'hacs', 'air-quality'], scenario: 'failfirst' },
+  'sofie-vdb/sunrise-theme': { name: 'Sunrise', desc: 'A warm light theme with soft oranges.', type: 'theme', release: 'v1.1.0', released: '2 weeks ago', stars: 34, file: 'themes/sunrise.yaml', detectFrom: ['themes/sunrise.yaml', 'hacs.json'], minHA: null, license: 'MIT', topics: ['home-assistant', 'hacs', 'theme'], scenario: 'clean' },
+  'sofie-vdb/energy-notes': { name: 'energy-notes', desc: 'Template sensors for splitting energy use by room.', type: 'advanced', release: null, stars: 3, scenario: 'norelease' },
+  'sofie-vdb/bubble-card': { name: 'bubble-card', desc: 'Fork of Clooos/Bubble-Card.', type: 'card', release: 'v2.4.0', stars: 0, fork: true, scenario: 'fork' },
+  'sofie-vdb/solar-forecast-card': { name: 'Solar Forecast Card', desc: 'A card that shows today’s solar forecast next to what your panels produce.', type: 'card', release: 'v2.0.0', stars: 48, scenario: 'listed' },
+  'solar-cards/solar-forecast-card': { name: 'Solar Forecast Card', desc: 'A card that shows today’s solar forecast next to what your panels produce.', type: 'card', release: 'v2.0.0', stars: 48, scenario: 'moved', movedFrom: 'sofie-vdb/solar-forecast-card' },
+};
+const EXAMPLES = [
+  ['sofie-vdb/window-sensor-card', 'Card that passes, with one warning'],
+  ['sofie-vdb/air-quality-sensor', 'Integration whose checks fail at first'],
+  ['sofie-vdb/sunrise-theme', 'Theme that passes cleanly'],
+  ['sofie-vdb/energy-notes', 'No release yet'],
+  ['sofie-vdb/bubble-card', 'A fork'],
+  ['sofie-vdb/solar-forecast-card', 'Already in the marketplace'],
+];
+function parseRepo(url) {
+  const m = String(url || '').trim().match(/^(?:https?:\/\/)?(?:www\.)?github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/);
+  return m ? (m[1] + '/' + m[2]).toLowerCase() : null;
+}
+
+/* ---------- requirements schema (drives Details) ---------- */
+const TYPES = {
+  card: { label: 'Dashboard card', single: 'Dashboard', icon: 'dash', desc: 'New looks and controls for dashboards.' },
+  integration: { label: 'Integration', single: 'Integration', icon: 'puzzle', desc: 'Connects devices and services, or adds features.' },
+  theme: { label: 'Theme', single: 'Theme', icon: 'palette', desc: 'Colors and style for the whole app.' },
+  advanced: { label: 'Advanced', single: 'Advanced', icon: 'code', desc: 'AppDaemon apps, Python scripts and templates.' },
+};
+const GOALS = ['Make it beautiful', 'Add devices', 'Track energy', 'Stay safe', 'Everyday helpers'];
+const INTEGRATIONS = ['Forecast.Solar', 'Solcast', 'Energy', 'Weather', 'Met.no', 'Sun', 'Zone', 'Person', 'Tibber', 'Nord Pool'];
+const LANGS = ['English', 'Dutch', 'German', 'French', 'Spanish', 'Italian', 'Portuguese', 'Polish', 'Swedish', 'Danish'];
+const SCHEMA = {
+  card: [
+    { key: 'worksWith', label: 'Works with', kind: 'integrations', required: false, isNew: '12 Nov 2026', help: 'Integrations your card needs to show data.' },
+    { key: 'themesTested', label: 'Themes', kind: 'checkbox', text: 'Tested with both light and dark themes', required: false },
+  ],
+  integration: [
+    { key: 'connection', label: 'How it connects', kind: 'radio', options: ['Local network', 'Cloud service', 'Both'], required: true, help: 'Shown on the listing so people know if it works offline.' },
+    { key: 'devices', label: 'Devices or services it supports', kind: 'text', placeholder: 'For example: DIY air quality sensors with ESPHome', required: true },
+  ],
+  theme: [
+    { key: 'modes', label: 'Modes', kind: 'radio', options: ['Light', 'Dark', 'Light and dark'], required: true },
+  ],
+  advanced: [
+    { key: 'runsOn', label: 'Runs on', kind: 'radio', options: ['AppDaemon', 'Python scripts', 'Templates'], required: true },
+  ],
+};
+
+/* ---------- sample images (drawn, not downloaded) ---------- */
+function drawSample(kind) {
+  const spec = { light: [1600, 1000], dark: [2400, 1600], small: [640, 400], icon: [512, 512] }[kind];
+  const c = document.createElement('canvas'); c.width = spec[0]; c.height = spec[1];
+  const g = c.getContext('2d');
+  if (kind === 'icon') {
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, 512, 512);
+    g.fillStyle = '#f5a623'; g.beginPath(); g.arc(256, 230, 110, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = '#f5a623'; g.lineWidth = 22; g.lineCap = 'round';
+    for (let a = 0; a < 8; a++) { const t = a * Math.PI / 4; g.beginPath(); g.moveTo(256 + Math.cos(t) * 150, 230 + Math.sin(t) * 150); g.lineTo(256 + Math.cos(t) * 195, 230 + Math.sin(t) * 195); g.stroke(); }
+    g.fillStyle = '#3d3d3d'; g.fillRect(96, 400, 320, 24);
+    return c;
+  }
+  const dark = kind === 'dark';
+  g.fillStyle = dark ? '#1c1c1c' : '#eef0f2'; g.fillRect(0, 0, c.width, c.height);
+  const scale = kind === 'dark' ? 0.28 : 0.86;
+  const cw = c.width * scale, ch = cw * 0.58, x = kind === 'dark' ? c.width * 0.06 : (c.width - cw) / 2, y = kind === 'dark' ? c.height * 0.08 : (c.height - ch) / 2;
+  g.fillStyle = dark ? '#2b2b2b' : '#ffffff'; roundRect(g, x, y, cw, ch, cw * 0.03); g.fill();
+  const p = cw * 0.05;
+  g.fillStyle = '#f5a623'; g.beginPath(); g.arc(x + p + cw * 0.025, y + p + cw * 0.025, cw * 0.025, 0, Math.PI * 2); g.fill();
+  g.fillStyle = dark ? '#e0e0e0' : '#3d3d3d'; g.fillRect(x + p + cw * 0.07, y + p + cw * 0.012, cw * 0.4, cw * 0.026);
+  g.font = (cw * 0.05) + 'px sans-serif'; g.fillText('4.2 kWh', x + p, y + p + cw * 0.14);
+  const bars = [.2, .35, .55, .8, 1, .85, .6, .3, .15, .05], bw = (cw - 2 * p) / bars.length;
+  bars.forEach((b, i) => { const h = ch * 0.45 * b; g.fillStyle = '#f5a623'; g.fillRect(x + p + i * bw + bw * 0.15, y + ch - p - h - cw * 0.05, bw * 0.7, h); });
+  g.fillStyle = dark ? '#555' : '#c9c9c9'; g.fillRect(x + p, y + ch - p - cw * 0.02, cw * 0.5, cw * 0.015);
+  if (kind === 'small') {
+    const c2 = document.createElement('canvas'); c2.width = c.width; c2.height = c.height;
+    const g2 = c2.getContext('2d'); g2.filter = 'blur(6px)'; g2.drawImage(c, 0, 0); return c2;
+  }
+  return c;
+}
+function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+
+/* ---------- real image checks (basic technical + quality) ---------- */
+function analyzeCanvas(src, name, fmt) {
+  const w = src.width, h = src.height;
+  const tw = Math.min(400, w), th = Math.max(1, Math.round(h * tw / w));
+  const c = document.createElement('canvas'); c.width = tw; c.height = th;
+  const g = c.getContext('2d'); g.drawImage(src, 0, 0, tw, th);
+  let data; try { data = g.getImageData(0, 0, tw, th).data; } catch (e) { data = null; }
+  let sharp = 999, fill = 1;
+  if (data) {
+    const gray = new Float32Array(tw * th);
+    for (let i = 0; i < tw * th; i++) gray[i] = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2];
+    let sum = 0, sum2 = 0, n = 0;
+    for (let yy = 1; yy < th - 1; yy++) for (let xx = 1; xx < tw - 1; xx++) { const i = yy * tw + xx; const l = 4 * gray[i] - gray[i - 1] - gray[i + 1] - gray[i - tw] - gray[i + tw]; sum += l; sum2 += l * l; n++; }
+    sharp = n ? (sum2 / n - (sum / n) * (sum / n)) : 0;
+    const bg = [data[0], data[1], data[2]];
+    let minX = tw, minY = th, maxX = -1, maxY = -1;
+    for (let yy = 0; yy < th; yy++) for (let xx = 0; xx < tw; xx++) { const i = (yy * tw + xx) * 4; if (Math.abs(data[i] - bg[0]) + Math.abs(data[i + 1] - bg[1]) + Math.abs(data[i + 2] - bg[2]) > 40) { if (xx < minX) minX = xx; if (xx > maxX) maxX = xx; if (yy < minY) minY = yy; if (yy > maxY) maxY = yy; } }
+    fill = maxX < 0 ? 0 : ((maxX - minX + 1) * (maxY - minY + 1)) / (tw * th);
+  }
+  const fmtOk = /png|jpe?g/i.test(fmt);
+  const F = fmt.toUpperCase().replace('JPEG', 'JPG');
+  let tech;
+  if (!fmtOk) tech = { s: 'fail', v: F + ' isn’t supported. Use PNG or JPG.' };
+  else if (w < 800) tech = { s: 'fail', v: 'Too small: ' + w + ' × ' + h + '. Use at least 1200 px wide.' };
+  else if (w < 1200) tech = { s: 'warn', v: F + ', ' + w + ' × ' + h + '. 1200 px wide or more looks better.' };
+  else tech = { s: 'ok', v: F + ', ' + w + ' × ' + h };
+  let qual;
+  if (sharp < 40) qual = { s: 'warn', v: 'Looks blurry. Use a sharper screenshot.' };
+  else if (fill < 0.25) qual = { s: 'warn', v: 'What you’re showing is very small in the image. Crop closer.' };
+  else qual = { s: 'ok', v: 'Sharp and well cropped' };
+  const tc = document.createElement('canvas'); const tW = 360, tH = Math.round(h * tW / w); tc.width = tW; tc.height = tH;
+  tc.getContext('2d').drawImage(src, 0, 0, tW, tH);
+  return { id: 'img' + Math.random().toString(36).slice(2, 8), name, w, h, thumb: tc.toDataURL('image/jpeg', 0.75), tech, qual };
+}
+function analyzeFile(file) {
+  return new Promise(res => {
+    const fmt = (file.type.split('/')[1] || file.name.split('.').pop() || 'unknown');
+    const url = URL.createObjectURL(file);
+    const im = new Image();
+    im.onload = () => { const r = analyzeCanvas(im, file.name, fmt); URL.revokeObjectURL(url); res(r); };
+    im.onerror = () => { URL.revokeObjectURL(url); res({ id: 'img' + Math.random().toString(36).slice(2, 8), name: file.name, w: 0, h: 0, thumb: '', tech: { s: 'fail', v: 'We couldn’t open this file as an image.' }, qual: { s: 'skip', v: 'Not checked' } }); };
+    im.src = url;
+  });
+}
+function sampleImage(kind, name) { return analyzeCanvas(drawSample(kind), name, 'png'); }
+
+/* ---------- state ---------- */
+const KEY = 'ohf-mp-proto-ha-v1';
+let S;
+function seed() {
+  return {
+    user: null, ghDown: false, view: 'signin', pr: 2856,
+    listings: [
+      { id: 'solar', name: 'Solar Forecast Card', repo: 'sofie-vdb/solar-forecast-card', type: 'card', desc: 'A card that shows today’s solar forecast next to what your panels produce.', version: 'v1.2.0', latest: 'v2.0.0', minHA: '2025.6.0', stars: 48, goals: ['Track energy'], fields: { worksWith: ['Forecast.Solar'], themesTested: true }, languages: ['English', 'Dutch'], docs: '', images: 'samples-solar', status: 'listed', pending: [], access: 'owner',
+        history: [{ k: 'v1.2.0 published automatically', v: '16 Nov 2026' }, { k: 'Screenshots updated', v: '2 Sep 2026' }, { k: 'Listed after review', v: '14 Aug 2026' }] },
+      { id: 'nordic', name: 'Nordic Night', repo: 'sofie-vdb/nordic-night-theme', type: 'theme', desc: 'A dark theme in deep blues and soft greys.', version: 'v2.0.3', latest: 'v2.0.3', minHA: null, stars: 131, goals: ['Make it beautiful'], fields: { modes: 'Dark' }, languages: ['English'], docs: '', images: [], status: 'listed', pending: [], access: 'owner', history: [{ k: 'Listed after review', v: '3 Mar 2026' }] },
+      { id: 'garden', name: 'Garden Valve', repo: 'sofie-vdb/garden-valve', type: 'integration', desc: 'Integration for smart garden water valves over the local network.', version: 'v0.4.1', latest: 'v0.4.1', stars: 12, goals: ['Add devices'], fields: { connection: 'Local network', devices: 'Smart garden water valves' }, languages: ['English'], docs: '', images: [], status: 'review', pending: [{ kind: 'new', pr: 2799, summary: 'New submission' }], access: 'owner', history: [{ k: 'Submitted', v: '15 Nov 2026' }] },
+      { id: 'tiles', name: 'Home Energy Tiles', repo: 'daan-builds/home-energy-tiles', type: 'card', desc: 'Big, simple tiles for what your home uses right now.', version: 'v0.9.0', latest: 'v0.9.0', stars: 77, goals: ['Track energy'], fields: { worksWith: ['Energy'], themesTested: false }, languages: ['English'], docs: '', images: [], status: 'listed', pending: [], access: 'collaborator', history: [{ k: 'Listed after review', v: '20 Jun 2026' }] },
+    ],
+    sub: null, cur: null, upd: null, done: null,
+  };
+}
+function load() {
+  try { const raw = localStorage.getItem(KEY); if (raw) { const s = JSON.parse(raw); if (s && s.listings) return s; } } catch (e) {}
+  return seed();
+}
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+S = load();
+let UI = { menu: false, proto: false, toast: '', drag: false, sugg: null };
+let timers = [];
+function clearTimers() { timers.forEach(clearTimeout); timers = []; }
+function ensureSampleImages() {
+  S.listings.forEach(l => { if (l.images === 'samples-solar') l.images = [sampleImage('light', 'screenshot-light.png'), sampleImage('dark', 'screenshot-dark.png')]; });
+}
+ensureSampleImages();
+
+function L(id) { return S.listings.find(l => l.id === (id || S.cur)); }
+function toast(msg) { UI.toast = msg; render(); clearTimeout(toast.t); toast.t = setTimeout(() => { UI.toast = ''; render(); }, 3200); }
+function go(view) { S.view = view; UI.menu = false; UI.sugg = null; save(); render(); window.scrollTo(0, 0); }
+function today() { return new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); }
+
+/* ---------- shared pieces ---------- */
+function hb(label, act, opts) {
+  const o = opts || {};
+  let a = '';
+  if (o.appearance) a += ' appearance="' + o.appearance + '"';
+  if (o.variant) a += ' variant="' + o.variant + '"';
+  if (o.size) a += ' size="' + o.size + '"';
+  if (o.disabled) a += ' disabled';
+  if (o.loading) a += ' loading';
+  if (o.data) Object.keys(o.data).forEach(k => { a += ' data-' + k + '="' + esc(o.data[k]) + '"'; });
+  return '<ha-button' + a + ' data-act="' + act + '">' + (o.start ? ic(o.start, o.size === 's' ? 18 : 20, 'start') : '') + esc(label) + (o.end ? ic(o.end, 18, 'end') : '') + '</ha-button>';
+}
+function header() {
+  const signed = !!S.user;
+  return '<header class="bar"><span class="logo">' + ic('logo') + '</span>' +
+    '<span class="brand"><b>Marketplace</b><span>Submit</span></span>' +
+    '<a class="hide-n" href="#" data-act="noop">Submission guidelines</a>' +
+    (signed ? '<button class="barlink" data-act="goListings">Your listings</button>' +
+      '<button class="userbtn" data-act="menu" aria-haspopup="menu" aria-expanded="' + UI.menu + '" aria-label="Account"><span class="avatar">S</span><span class="mono hide-n">' + esc(S.user.login) + '</span></button>' : '') +
+    (UI.menu ? '<div class="menu" role="menu"><button role="menuitem" data-act="signOut">' + ic('logout', 20) + 'Sign out</button></div>' : '') +
+    '</header>';
+}
+function banner(kind, title, text, icon) {
+  const type = { ok: 'success', warn: 'warning', fail: 'error', run: 'info', info: 'info' }[kind];
+  const t = String(title || '').replace(/[.:…]+$/, '');
+  const slot = kind === 'run' ? '<ha-spinner slot="icon" size="tiny"></ha-spinner>' : (icon ? ic(icon, 24, 'icon') : '');
+  return '<ha-alert alert-type="' + type + '"' + (t ? ' title="' + esc(t) + '"' : '') + '>' + slot + esc(text || '') + '</ha-alert>';
+}
+function rowsList(rows) {
+  return '<ul class="rows">' + rows.map(r => '<li>' + sdot(r.s) + '<span class="txt"><span class="k">' + esc(r.k) + '</span>' + (r.v ? '<span class="v">' + esc(r.v) + '</span>' : '') + '</span>' +
+    (r.fix ? '<a class="fix" href="#" data-act="' + (r.fixAct || 'noop') + '">' + esc(r.fix) + '</a>' : '') +
+    '<span class="lab">' + ST_LABEL[r.s] + '</span></li>').join('') + '</ul>';
+}
+function crumbs(list) {
+  return '<nav class="crumbs" aria-label="Breadcrumb">' + list.map((c, i) => i < list.length - 1 ? '<button data-act="' + c[1] + '">' + esc(c[0]) + '</button>' + ic('chev', 16) : '<span aria-current="page">' + esc(c[0]) + '</span>').join('') + '</nav>';
+}
+function foot(o) {
+  return '<div class="foot">' + (o.backHtml || hb(o.backLabel || 'Back', o.back, { appearance: 'plain' })) +
+    '<div class="r">' + (o.note ? '<span class="note">' + esc(o.note) + '</span>' : '') +
+    hb(o.label, o.next, { variant: o.red ? 'danger' : null, disabled: o.disabled }) + '</div></div>';
+}
+function typeTile(t, big) { return '<span class="tile' + (big ? ' big' : '') + '">' + ic(TYPES[t].icon, big ? 40 : 24) + '</span>'; }
+function card(inner, extra) { return '<ha-card class="hc"' + (extra || '') + '>' + inner + '</ha-card>'; }
+function selectBox(path, options, value, cols) {
+  return '<ha-select-box data-radio="' + path + '" max_columns="' + (cols || 3) + '" data-props="' + esc(JSON.stringify({ options, value: value == null ? '' : value })) + '"></ha-select-box>';
+}
+function checkbox(path, checked, labelHtml) {
+  return '<ha-checkbox data-act="toggle" data-path="' + path + '"' + (checked ? ' checked' : '') + '>' + labelHtml + '</ha-checkbox>';
+}
+
+/* ---------- sign in ---------- */
+function vSignin() {
+  const failed = S.ghDown && UI.signinTried && !UI.signing;
+  return '<main class="signin">' +
+    '<div class="head" style="gap:12px"><h1>Share your work in the marketplace</h1><p class="lead">Submit a dashboard card, integration, theme or advanced project from your GitHub repository, or update one that’s already in the marketplace. Sign in with your GitHub account to start.</p></div>' +
+    (failed ? banner('fail', 'GitHub isn’t responding', 'We couldn’t reach GitHub to sign you in. Nothing was lost. Try again in a few minutes.') : '') +
+    '<div style="display:flex;flex-direction:column;gap:12px">' + hb(failed ? 'Try again' : 'Continue with GitHub', 'signIn', { size: 'l', start: 'github', loading: UI.signing }) +
+    '<p class="note" style="margin:0;text-align:center">We only ask to open pull requests in your name. We never change your repositories.</p></div></main>';
+}
+
+/* ---------- your listings ---------- */
+function listingPill(l) {
+  if (l.status === 'review') return ['In review', 'warning', 'clock'];
+  if (l.status === 'removed') return ['Removed', 'neutral', 'minus'];
+  if (l.pending.length) return ['Changes in review', 'warning', 'clock'];
+  if (l.latest !== l.version) return [l.latest + ' ready to check', 'primary', 'tag'];
+  return ['Up to date', 'success', 'check'];
+}
+function vListings() {
+  const items = S.listings.filter(l => l.status !== 'removed');
+  const steps = [['Paste your repository link', 'A quick check tells you right away if it can be submitted.'], ['Add the details and images', 'Most details come from your repository. Images are checked as you add them.'], ['Fix what the checks find, then submit', 'Reviewers only look at what a machine can’t check, so you wait less.']];
+  let list;
+  if (!items.length) list = card('<ha-empty-state icon="' + esc(iconPath('mdi:source-repository')) + '" heading="No listings yet" description="When something you submitted is in the marketplace, or someone adds you to a listed repository on GitHub, it shows up here."></ha-empty-state>');
+  else list = card(items.map(l => {
+    const [pill, col, pic] = listingPill(l);
+    const meta = l.status === 'review' ? 'Submitted · pull request #' + l.pending[0].pr : l.version + ' in the marketplace · ' + l.goals.join(', ') + (l.access === 'collaborator' ? ' · You’re a collaborator' : '');
+    const inReview = l.status === 'review' || l.pending.length;
+    return '<div class="lrow">' + typeTile(l.type) +
+      '<span style="flex:1 1 260px;min-width:0;display:flex;flex-direction:column;gap:2px"><span class="row" style="gap:8px"><span style="font-weight:500">' + esc(l.name) + '</span><span class="typetag">' + TYPES[l.type].single + '</span></span><span class="mono note" style="overflow-wrap:anywhere">' + esc(l.repo) + '</span><span class="note">' + esc(meta) + '</span></span>' +
+      '<span class="row"><span class="st ' + col + '">' + ic(pic, 16) + esc(pill) + '</span>' +
+      (inReview ? hb('Prototype: approve review', 'approve', { appearance: 'outlined', variant: 'warning', size: 's', data: { id: l.id } }) : '') +
+      (l.status === 'listed' ? hb('Update', 'openListing', { appearance: 'outlined', size: 's', data: { id: l.id } }) : '<a href="#" data-act="noop">View pull request</a>') +
+      '</span></div>';
+  }).join(''));
+  return '<main class="page">' +
+    '<div class="head"><h1>Welcome back, ' + esc(S.user.name) + '</h1><p class="lead">Submit something new, or update what you already have in the marketplace.</p></div>' +
+    card('<div class="cpad" style="gap:16px"><div class="spread" style="align-items:center"><div style="display:flex;flex-direction:column;gap:4px;flex:1 1 320px"><h2 class="sec">New submission</h2><span class="muted" style="line-height:1.5">Add a dashboard card, integration, theme or advanced project from a GitHub repository.</span></div>' + hb('Start a submission', 'startSub', { start: 'plus' }) + '</div>' +
+      '<ol class="welcome-steps">' + steps.map((s, i) => '<li><span class="num">' + (i + 1) + '</span><span style="display:flex;flex-direction:column;gap:2px"><span style="font-weight:500">' + s[0] + '</span><span class="note">' + s[1] + '</span></span></li>').join('') + '</ol></div>') +
+    '<div class="head" style="gap:4px;padding-top:8px"><h2 class="sec">Your listings</h2><span class="muted">Listings for repositories you can write to on GitHub, and submissions still in review.</span></div>' + list + '</main>';
+}
+
+/* ---------- new submission ---------- */
+const ORDER = ['repo', 'details', 'images', 'checks', 'review'];
+const LABELS = { repo: 'Repository', details: 'Details', images: 'Images', checks: 'Checks', review: 'Submit' };
+function newSub() { return { step: 'repo', url: '', checked: null, urlError: '', repo: null, type: null, goals: [], fields: {}, languages: ['English'], docs: '', images: [], checks: null, run: 0, agree: false, maxStep: 0 }; }
+function subShell(content) {
+  const sb = S.sub, idx = ORDER.indexOf(sb.step);
+  const steps = ORDER.map((k, i) => {
+    const done = i < idx, cur = i === idx;
+    return '<button class="step' + (done ? ' done' : '') + (cur ? ' cur' : '') + '" ' + (cur ? 'aria-current="step" ' : '') + (done ? 'data-act="subStep" data-step="' + k + '"' : 'tabindex="-1"') + '><span class="n">' + (done ? ic('check', 16) : (i + 1)) + '</span>' + LABELS[k] + '</button>';
+  }).join('');
+  return '<div class="wrap"><nav class="stepper" aria-label="Submission steps"><div class="repo">' + (sb.repo ? esc(sb.repo.full) : 'New submission') + '</div>' + steps + '</nav>' +
+    '<main class="main"><div class="mstep"><div class="top"><span>Step ' + (idx + 1) + ' of 5 · ' + LABELS[sb.step] + '</span><span class="mono">' + (sb.repo ? esc(sb.repo.full.split('/')[1]) : '') + '</span></div><ha-bar value="' + Math.round((idx + 1) / 5 * 100) + '"></ha-bar></div>' + content + '</main></div>';
+}
+function repoChecks(r, full) {
+  const rows = [];
+  rows.push({ k: 'Public repository', s: 'ok' });
+  rows.push(r.release ? { k: 'Has a release', s: 'ok', v: r.release + (r.released ? ', published ' + r.released : '') } : { k: 'Has a release', s: 'fail', v: 'No releases yet. Publish a release on GitHub, then check again.', fix: 'How to make a release' });
+  rows.push(r.fork ? { k: 'Not a fork', s: 'fail', v: 'Submit the original repository instead of a fork.' } : { k: 'Not a fork', s: 'ok' });
+  rows.push(r.scenario === 'listed' ? { k: 'Not already in the marketplace', s: 'fail', v: 'This is already listed. To change it, update it from Your listings.', fix: 'Go to Your listings', fixAct: 'goListings' } : { k: 'Not already in the marketplace', s: 'ok' });
+  rows.push({ k: 'You can submit it', s: 'ok', v: full.startsWith(S.user.login + '/') ? 'You own this repository.' : 'You have write access.' });
+  return rows;
+}
+function vRepo() {
+  const sb = S.sub;
+  let result = '';
+  if (sb.checking) result = banner('run', 'Checking the repository', '');
+  else if (sb.checked === 'missing') result = banner('fail', 'We can’t find this repository', 'Check the link, and that the repository is public.');
+  else if (sb.checked === 'ok' || sb.checked === 'fail') {
+    const r = sb.repo;
+    result = card('<div style="padding:16px;display:flex;gap:16px;align-items:flex-start;border-bottom:1px solid var(--line)"><span class="tile">' + ic('repo') + '</span><span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px"><span class="mono" style="font-weight:500;overflow-wrap:anywhere">' + esc(r.full) + '</span><span style="line-height:1.5">' + esc(r.desc) + '</span><span class="note">' + (r.release ? 'Release ' + r.release : 'No releases') + ' · ★ ' + r.stars + '</span></span></div>' + rowsList(sb.repoRows));
+  }
+  const ex = '<details><summary>Example repositories for this prototype</summary><ul style="margin:12px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px">' + EXAMPLES.map(e => '<li><button class="lnk mono" data-act="useExample" data-url="https://github.com/' + e[0] + '">' + e[0] + '</button> <span class="note">' + e[1] + '</span></li>').join('') + '</ul></details>';
+  const ok = sb.checked === 'ok';
+  return subShell('<div class="head"><h1>Add your repository</h1><p class="lead">Paste the link to the GitHub repository you want to submit. We run a quick check before you go on.</p></div>' +
+    '<div class="field"><div class="urlrow"><ha-input id="repo-url" label="Repository link" type="url" inputmode="url" autocomplete="off" placeholder="https://github.com/owner/repository" value="' + esc(sb.url) + '" data-bind="sub.url" data-enter="checkRepo"' + (sb.urlError ? ' invalid' : '') + '></ha-input>' + hb('Check repository', 'checkRepo', { appearance: 'outlined' }) + '</div>' +
+    (sb.urlError ? '<span class="errtxt" role="alert">' + esc(sb.urlError) + '</span>' : '') +
+    '<span class="help">We check that it’s public, has a release, isn’t a fork and isn’t listed yet. The full checks run later.</span></div>' + result + ex +
+    foot({ backHtml: hb('Back to your listings', 'goListings', { appearance: 'plain' }), next: 'subNext', label: 'Continue', disabled: !ok, note: ok ? '' : (sb.checked ? 'Fix the blocking check first.' : 'Check the repository first.') }));
+}
+function tagField(arr, path, inputLabel, src, id) {
+  return '<ha-chip-set>' + arr.map(v => '<ha-input-chip label="' + esc(v) + '" data-path="' + path + '" data-val="' + esc(v) + '"></ha-input-chip>').join('') + '</ha-chip-set>' +
+    '<div class="suggwrap"><ha-input id="' + id + '" label="' + inputLabel + '" autocomplete="off" data-sugg="' + path + '" data-src="' + src + '">' + ic('search', 20, 'start') + '</ha-input>' + suggBox(path) + '</div>';
+}
+function schemaFields(type, values, prefix) {
+  return (SCHEMA[type] || []).map(f => {
+    const val = values[f.key], path = prefix + '.fields.' + f.key;
+    if (f.kind === 'text') {
+      return '<div class="field"><ha-input id="f-' + prefix.replace(/\./g, '-') + '-' + f.key + '" label="' + esc(f.label) + '"' + (f.required ? ' required' : '') + ' placeholder="' + esc(f.placeholder || '') + '" value="' + esc(val || '') + '" data-bind="' + path + '"></ha-input></div>';
+    }
+    const head = '<div class="row" style="gap:8px"><span class="flabel">' + esc(f.label) + '</span>' + (f.required ? '<span class="pill req">Required</span>' : '') + (f.isNew ? '<span class="pill blue">New</span>' : '') + '</div>' +
+      (f.help || f.isNew ? '<span class="help">' + esc(f.help || '') + (f.isNew ? ' New requirement, added ' + f.isNew + '.' : '') + '</span>' : '');
+    let body = '';
+    if (f.kind === 'integrations') body = tagField(val || [], path, 'Add an integration', 'INTEGRATIONS', 'sugg-' + prefix.replace(/\./g, '-') + '-' + f.key);
+    else if (f.kind === 'checkbox') body = checkbox(path, !!val, esc(f.text));
+    else if (f.kind === 'radio') body = selectBox(path, f.options.map(o => ({ value: o, label: o })), val, 3);
+    return '<div class="field">' + head + body + '</div>';
+  }).join('');
+}
+function suggBox(path) {
+  if (!UI.sugg || UI.sugg.path !== path || !UI.sugg.items.length) return '';
+  return '<div class="sugg" role="listbox">' + UI.sugg.items.map(v => '<button role="option" data-act="tagAdd" data-path="' + path + '" data-val="' + esc(v) + '">' + esc(v) + '</button>').join('') + '</div>';
+}
+function goalChips(goals, path) {
+  return '<ha-chip-set>' + GOALS.map(g => '<ha-filter-chip label="' + esc(g) + '" data-act="goal" data-path="' + path + '" data-val="' + esc(g) + '"' + (goals.includes(g) ? ' selected' : '') + '></ha-filter-chip>').join('') + '</ha-chip-set>';
+}
+function typeBox(cur, detected, path) {
+  const opts = Object.keys(TYPES).map(k => ({ value: k, label: TYPES[k].label, description: (k === detected ? 'Detected. ' : '') + TYPES[k].desc }));
+  return selectBox(path, opts, cur, window.innerWidth < 700 ? 1 : 2);
+}
+function missingRequired(o) {
+  const miss = [];
+  if (!o.goals.length) miss.push('Goals');
+  (SCHEMA[o.type] || []).forEach(f => { if (f.required) { const v = o.fields[f.key]; if (v == null || v === '' || (Array.isArray(v) && !v.length)) miss.push(f.label); } });
+  return miss;
+}
+function completeness(o) {
+  const parts = [o.goals.length > 0, ...(SCHEMA[o.type] || []).map(f => { const v = o.fields[f.key]; return f.kind === 'checkbox' ? !!v : !(v == null || v === '' || (Array.isArray(v) && !v.length)); }), !!o.docs, o.languages.length > 0];
+  return [parts.filter(Boolean).length, parts.length];
+}
+function langField(arr, prefix) {
+  return '<div class="field"><span class="flabel">Languages</span>' + tagField(arr, prefix + '.languages', 'Add a language', 'LANGS', 'lang-' + prefix.replace(/\./g, '-')) + '</div>';
+}
+function vDetails() {
+  const sb = S.sub, r = sb.repo;
+  const [done, total] = completeness(sb);
+  const facts = [['Name', r.name, 'hacs.json · name'], ['Description', r.desc, 'GitHub description'], ['Owner', r.full.split('/')[0], 'GitHub'], ['Latest release', r.release + (r.released ? ', ' + r.released : ''), 'GitHub releases']];
+  if (r.minHA) facts.push(['Minimum Home Assistant version', r.minHA, 'hacs.json · homeassistant']);
+  facts.push(['License', r.license || 'MIT', 'LICENSE']);
+  const topics = (r.topics || []).length || (r.scenario === 'topics' && sb.run >= 2) ? (r.topics.length ? r.topics : ['home-assistant', 'lovelace']).join(', ') : 'None yet. Add them on GitHub, next to About.';
+  facts.push(['Topics', topics, 'GitHub topics']);
+  const miss = missingRequired(sb);
+  return subShell('<div class="spread"><div class="head" style="flex:1 1 360px"><h1>Details</h1><p class="lead">This is what people see on your listing. Most of it comes from your repository.</p></div>' +
+    '<div style="flex:0 1 260px;display:flex;flex-direction:column;gap:8px"><div style="display:flex;justify-content:space-between;font-size:12px"><span style="font-weight:500">Listing completeness</span><span class="muted" id="meter-txt">' + done + ' of ' + total + '</span></div><ha-bar id="meter" value="' + Math.round(done / total * 100) + '"></ha-bar></div></div>' +
+    card('<div class="cardhead"><div style="display:flex;flex-direction:column;gap:2px;flex:1 1 260px"><h2>From your repository</h2><span class="note">To change these, update your repository, then refresh.</span></div>' + hb('Refresh from GitHub', 'refreshRepo', { appearance: 'outlined', size: 's', start: 'refresh' }) + '</div>' +
+      '<dl class="facts">' + facts.map(f => '<div><dt>' + f[0] + '</dt><dd>' + esc(f[1]) + '</dd><dd class="src">' + f[2] + '</dd></div>').join('') + '</dl>') +
+    card('<div class="cpad" style="gap:24px"><div style="display:flex;flex-direction:column;gap:2px"><h2>Marketplace info</h2><span class="note">Required. This decides where it shows up.</span></div>' +
+      '<div class="field"><span class="flabel">Type</span><span class="help">Detected from ' + r.detectFrom.map(d => '<span class="mono">' + esc(d) + '</span>').join(' and ') + '. Change it if that’s wrong; the fields below follow the type.</span>' + typeBox(sb.type, r.type, 'sub.type') + '</div>' +
+      '<div class="field"><div class="row" style="gap:8px"><span class="flabel">Goals</span><span class="pill req">Required</span></div><span class="help">Shown under By goal on Discover. Pick 1 or 2.</span>' + goalChips(sb.goals, 'sub.goals') + '</div>' +
+      schemaFields(sb.type, sb.fields, 'sub') + '</div>') +
+    card('<div class="cpad"><div style="display:flex;flex-direction:column;gap:2px"><h2>Make it easier to find</h2><span class="note">Optional. Listings with these get found and installed more. You add images in the next step.</span></div>' +
+      '<ha-input id="docs" label="Documentation link" type="url" placeholder="https://" hint="Leave empty to use your README." value="' + esc(sb.docs) + '" data-bind="sub.docs"></ha-input>' +
+      langField(sb.languages, 'sub') + '</div>') +
+    foot({ back: 'subBack', next: 'subNext', label: 'Continue', disabled: miss.length > 0, note: miss.length ? 'Still needed: ' + miss.join(', ') + '.' : '' }));
+}
+function imageCards(imgs, prefix) {
+  return '<div class="cols3">' + imgs.map(im => card('<div class="pv">' + (im.thumb ? '<img src="' + im.thumb + '" alt="' + esc(im.name) + '">' : ic('image', 40)) + '</div><div class="imgbody">' +
+    '<span class="mono" style="font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(im.name) + '</span>' +
+    '<ul><li>' + sdot(im.tech.s, true) + '<span><b>Technical:</b> ' + esc(im.tech.v) + '</span></li><li>' + sdot(im.qual.s, true) + '<span><b>Quality:</b> ' + esc(im.qual.v) + '</span></li></ul>' +
+    '<div>' + hb('Remove', 'imgRemove', { appearance: 'plain', variant: 'neutral', size: 's', data: { path: prefix, id: im.id } }) + '</div></div>')).join('') + '</div>';
+}
+function imagesEditor(imgs, prefix) {
+  const f = imgs.filter(i => i.tech.s === 'fail').length, w = imgs.filter(i => i.tech.s === 'warn' || i.qual.s === 'warn').length;
+  const fid = 'file-' + prefix.replace(/\./g, '-');
+  let b = '';
+  if (f) b = banner('fail', f + (f > 1 ? ' images need' : ' image needs') + ' fixing', 'Replace or remove ' + (f > 1 ? 'them' : 'it') + ' to continue.');
+  else if (w) b = banner('warn', w + (w > 1 ? ' warnings' : ' warning'), 'You can continue. Fixing ' + (w > 1 ? 'them' : 'it') + ' makes your listing look better.');
+  return b + '<div class="drop' + (UI.drag ? ' over' : '') + '" data-drop="' + prefix + '"><span class="ic">' + ic('upload') + '</span>' +
+    '<span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:16px;font-weight:500">Drop images here or choose files</span><span class="note">PNG or JPG, at least 1200 px wide, up to 6 images.</span></span>' +
+    hb('Choose files', 'pickFiles', { appearance: 'outlined', data: { target: fid } }) +
+    '<input id="' + fid + '" type="file" accept="image/*" multiple data-file="' + prefix + '" hidden></div>' +
+    '<div class="row" style="gap:4px"><span class="note">No screenshots at hand?</span>' + hb('Add sample screenshots', 'addSamples', { appearance: 'plain', size: 's', data: { path: prefix } }) + '</div>' +
+    (imgs.length ? imageCards(imgs, prefix) : '');
+}
+function vImages() {
+  const sb = S.sub, f = sb.images.filter(i => i.tech.s === 'fail').length;
+  return subShell('<div class="head"><h1>Images</h1><p class="lead">Screenshots show people what it looks like before they install it. We check size, format and sharpness as you add them.</p></div>' +
+    imagesEditor(sb.images, 'sub.images') +
+    foot({ back: 'subBack', next: 'subNext', label: 'Run checks', disabled: f > 0 || UI.analyzing, note: f ? 'Fix or remove the images marked blocking.' : (UI.analyzing ? 'Checking images…' : (sb.images.length ? '' : 'Images are optional, but recommended.')) }));
+}
+function buildChecks(sb) {
+  const r = sb.repo, failNow = r.scenario === 'failfirst' && sb.run < 2;
+  const imgW = sb.images.filter(i => i.tech.s === 'warn' || i.qual.s === 'warn').length;
+  const visual = sb.type === 'card' || sb.type === 'theme';
+  return [
+    { title: 'Repository', rows: [{ k: 'Public repository', s: 'ok' }, { k: 'Has a description', s: 'ok' },
+      r.scenario === 'topics' && sb.run < 2 ? { k: 'Has GitHub topics', s: 'warn', v: 'Topics are set on GitHub, not here. On your repository page, select the gear next to About and add topics such as home-assistant and lovelace, then run the checks again. (Prototype: the next run passes.)', fix: 'Add topics on GitHub' } : { k: 'Has GitHub topics', s: 'ok' },
+      { k: 'Issues are turned on', s: 'ok' }] },
+    { title: 'Release', rows: [{ k: 'Has a release', s: 'ok', v: r.release }, { k: 'Release includes ' + r.file.split('/').pop(), s: 'ok' }] },
+    { title: 'HACS', rows: failNow ? [
+      { k: 'manifest.json is valid', s: 'fail', v: 'iot_class is missing. Add "iot_class": "local_polling" to custom_components/air_quality_sensor/manifest.json.', fix: 'Edit on GitHub' },
+      { k: 'HACS action passes', s: 'fail', v: 'Failed for the same reason.', fix: 'View run' },
+      { k: 'Not already in the marketplace', s: 'ok' }] : [
+      { k: (sb.type === 'integration' ? 'manifest.json' : 'hacs.json') + ' is valid', s: 'ok' }, { k: 'HACS action passes', s: 'ok', v: 'Ran on ' + r.release, fix: 'View run' }, { k: 'Not already in the marketplace', s: 'ok' }] },
+    { title: 'Listing', rows: [{ k: 'README explains how to install', s: 'ok' }, { k: 'Goal picked', s: 'ok', v: sb.goals.join(', ') },
+      sb.images.length ? (imgW ? { k: 'Images', s: 'warn', v: imgW + (imgW > 1 ? ' warnings.' : ' warning.') + ' See Images.', fix: 'Go to images', fixAct: 'toImages' } : { k: 'Images', s: 'ok', v: sb.images.length + ' added' })
+        : (visual ? { k: 'Images', s: 'warn', v: 'No screenshots yet. Listings without them get fewer installs.', fix: 'Add images', fixAct: 'toImages' } : { k: 'Images', s: 'ok', v: 'None added (optional)' })] },
+  ];
+}
+function runChecks() {
+  const sb = S.sub; clearTimers();
+  sb.run += 1; sb.checksDone = false;
+  const final = buildChecks(sb);
+  sb.checks = final.map(g => ({ title: g.title, rows: g.rows.map(r => ({ k: r.k, s: 'skip' })) }));
+  sb.checks[0].rows.forEach(r => r.s = 'run');
+  render();
+  let delay = 0;
+  final.forEach((g, gi) => g.rows.forEach((row, ri) => {
+    delay += 220 + (g.title === 'HACS' ? 450 : 0);
+    timers.push(setTimeout(() => {
+      if (!S.sub || !S.sub.checks) return;
+      S.sub.checks[gi].rows[ri] = row;
+      const next = S.sub.checks[gi].rows[ri + 1] || (S.sub.checks[gi + 1] && S.sub.checks[gi + 1].rows[0]);
+      if (next && next.s === 'skip') { if (S.sub.checks[gi].rows[ri + 1]) S.sub.checks[gi].rows[ri + 1].s = 'run'; else S.sub.checks[gi + 1].rows.forEach(x => x.s = 'run'); }
+      if (S.view === 'submit' && S.sub.step === 'checks') render();
+    }, delay));
+  }));
+  timers.push(setTimeout(() => { if (!S.sub) return; S.sub.checksDone = true; S.sub.lastRun = new Date().toTimeString().slice(0, 5); save(); if (S.view === 'submit' && S.sub.step === 'checks') render(); }, delay + 60));
+}
+function countChecks(groups) { const all = groups.flatMap(g => g.rows); return { ok: all.filter(r => r.s === 'ok').length, warn: all.filter(r => r.s === 'warn').length, fail: all.filter(r => r.s === 'fail').length, run: all.filter(r => r.s === 'run' || r.s === 'skip').length }; }
+function vChecks() {
+  const sb = S.sub; const c = countChecks(sb.checks); const running = !sb.checksDone;
+  let b;
+  if (running) b = banner('run', 'Running checks', 'This takes a few seconds in the prototype. You can leave this page; we keep your progress.');
+  else if (c.fail) b = banner('fail', c.fail + (c.fail > 1 ? ' checks are blocking' : ' check is blocking'), 'Fix ' + (c.fail > 1 ? 'them' : 'it') + ' on GitHub, make a new release if needed, then run the checks again.' + (sb.repo.scenario === 'failfirst' ? ' (Prototype: the next run passes, as if you fixed it.)' : ''));
+  else b = banner('ok', 'Ready to submit', c.ok + ' passed' + (c.warn ? ', ' + c.warn + (c.warn > 1 ? ' warnings. Reviewers will see them, so fixing them now keeps the review short.' : ' warning. Reviewers will see it, so fixing it now keeps the review short.') : '.'));
+  return subShell('<div class="spread"><div class="head" style="flex:1 1 360px"><h1>Checks</h1><p class="lead">We run the checks a reviewer would. Fix anything blocking on GitHub, then run them again.</p></div>' +
+    '<div class="row"><span class="note">' + (running ? 'Running on ' + sb.repo.release : 'Last run ' + (sb.lastRun || '') + ' on ' + sb.repo.release) + '</span>' + hb('Run again', 'rerun', { appearance: 'outlined', size: 's', start: 'refresh', disabled: running }) + '</div></div>' + b +
+    sb.checks.map(g => {
+      const cc = countChecks([g]); const parts = [];
+      if (cc.fail) parts.push(cc.fail + ' blocking'); if (cc.warn) parts.push(cc.warn + (cc.warn > 1 ? ' warnings' : ' warning')); if (cc.run) parts.push(cc.run + ' to go'); if (!parts.length) parts.push('All passed');
+      return card('<div class="cardhead"><h2>' + g.title + '</h2><span class="note">' + parts.join(', ') + '</span></div>' + rowsList(g.rows));
+    }).join('') +
+    foot({ back: 'subBack', next: 'subNext', label: 'Continue to submit', disabled: running || c.fail > 0, note: running ? 'Waiting for checks to finish.' : (c.fail ? 'Fix the blocking checks first.' : '') }));
+}
+function vReview() {
+  const sb = S.sub, r = sb.repo, c = countChecks(sb.checks);
+  const facts = [['Repository', r.full], ['Type', TYPES[sb.type].label], ['Release', r.release], ['Checks', c.ok + ' passed' + (c.warn ? ', ' + c.warn + (c.warn > 1 ? ' warnings' : ' warning') : '')]];
+  (SCHEMA[sb.type] || []).forEach(f => { const v = sb.fields[f.key]; if (f.kind !== 'checkbox' && v && (!Array.isArray(v) || v.length)) facts.push([f.label, Array.isArray(v) ? v.join(', ') : v]); });
+  return subShell('<div class="head"><h1>Review and submit</h1><p class="lead">Check how your listing will look, then we open the pull request for you.</p></div>' +
+    '<div class="row" style="gap:24px;align-items:flex-start">' +
+    '<section style="flex:1 1 300px;display:flex;flex-direction:column;gap:12px;min-width:0"><h2>Your listing</h2>' +
+    card('<div class="cpad" style="gap:12px"><span class="row" style="gap:12px;flex-wrap:nowrap">' + typeTile(sb.type) + '<span style="display:flex;flex-direction:column;gap:2px;min-width:0"><span style="font-weight:500">' + esc(r.name) + '</span><span class="note">' + esc(r.full.split('/')[0]) + ' · ' + TYPES[sb.type].single + '</span></span></span>' +
+      '<span class="muted" style="line-height:1.5">' + esc(r.desc) + '</span>' +
+      '<span class="row note" style="gap:8px"><span style="display:inline-flex;align-items:center;gap:2px">' + ic('star', 16) + r.stars + '</span><span>Updated ' + (r.released || 'recently') + '</span>' + sb.goals.map(g => '<span class="typetag">' + esc(g) + '</span>').join('') + '</span></div>') +
+    '<dl class="kv">' + facts.map(f => '<div><dt>' + esc(f[0]) + '</dt><dd>' + esc(f[1]) + '</dd></div>').join('') + '</dl></section>' +
+    card('<div class="cpad" style="gap:16px"><h2>What happens next</h2><ol style="margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:16px">' +
+      ['We open a pull request in hacs/default in your name, with the check results attached.', 'A reviewer looks only at what a machine can’t check: that it does what it says' + (c.warn ? ', and your ' + (c.warn > 1 ? c.warn + ' warnings' : 'warning') : '') + '.', 'When it’s merged, it shows up in Discover and under ' + sb.goals.join(' and ') + '.'].map((t, i) => '<li class="row" style="gap:12px;align-items:flex-start;flex-wrap:nowrap"><span class="num">' + (i + 1) + '</span><span style="line-height:1.5">' + esc(t) + '</span></li>').join('') + '</ol>' +
+      '<div style="padding-top:12px;border-top:1px solid var(--line)">' + checkbox('sub.agree', sb.agree, 'I maintain this repository and I’ve read the submission guidelines.') + '</div></div>', ' style="flex:1 1 340px;min-width:0"') + '</div>' +
+    foot({ back: 'subBack', next: 'submit', label: 'Open pull request', disabled: !sb.agree, note: sb.agree ? '' : 'Confirm you maintain this repository.' }));
+}
+
+/* ---------- listing + update flows ---------- */
+function vListing() {
+  const l = L();
+  const pend = l.pending.length ? banner('info', 'Changes in review', l.pending.map(p => p.summary + ' (pull request #' + p.pr + ')').join('; ') + '.', 'clock') : '';
+  const acts = [
+    { t: 'New version', d: 'You made a new release on GitHub. Check it and publish it to the marketplace.', i: 'tag', auto: true, act: 'toVersion' },
+    { t: 'Edit listing', d: 'Change type, goals, details or images.', i: 'edit', mixed: true, act: 'toEdit' },
+    { t: 'Move or rename', d: 'The repository has a new name or a new owner on GitHub.', i: 'move', act: 'toMove' },
+    { t: 'Remove from the marketplace', d: 'Take the listing down. Your repository stays on GitHub.', i: 'trash', act: 'toRemove', danger: true },
+  ];
+  return '<main class="page">' + crumbs([['Your listings', 'goListings'], [l.name, '']]) +
+    '<header class="row" style="gap:20px;padding-bottom:24px;border-bottom:1px solid var(--line)">' + typeTile(l.type, true) +
+    '<div style="flex:1 1 320px;display:flex;flex-direction:column;gap:4px;min-width:0"><h1>' + esc(l.name) + '</h1><span style="line-height:1.5">' + esc(l.desc) + '</span><span class="note">' + TYPES[l.type].single + ' · ' + l.version + ' in the marketplace · ' + l.goals.join(', ') + ' · ★ ' + l.stars + '</span><span class="mono note">' + esc(l.repo) + '</span></div>' +
+    hb('View in marketplace', 'noop', { appearance: 'plain', end: 'ext' }) + '</header>' + pend +
+    '<section style="display:flex;flex-direction:column;gap:12px"><h2 class="sec">What do you want to do?</h2><div class="cols2">' +
+    acts.map(a => '<button class="action' + (a.danger ? ' danger' : '') + '" data-act="' + a.act + '"><span class="ic">' + ic(a.i) + '</span><span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:8px"><span class="t">' + a.t + '</span><span class="d">' + a.d + '</span><span class="rule' + (a.auto ? ' auto' : '') + '">' + ic(a.auto ? 'check' : 'user', 16) + (a.auto ? 'Publishes if checks pass' : a.mixed ? 'Some changes go to a reviewer' : 'Goes to a reviewer') + '</span></span></button>').join('') +
+    '</div></section><section style="display:flex;flex-direction:column;gap:4px"><h2 class="sec" style="margin-bottom:4px">History</h2><dl class="kv">' + l.history.map(h => '<div><dt style="color:var(--text)">' + esc(h.k) + '</dt><dd class="muted">' + esc(h.v) + '</dd></div>').join('') + '</dl></section></main>';
+}
+function draftFrom(l) { return { type: l.type, goals: l.goals.slice(), fields: JSON.parse(JSON.stringify(l.fields)), languages: l.languages.slice(), docs: l.docs, images: l.images.slice() }; }
+function versionChecks() {
+  return [{ k: 'hacs.json is valid', s: 'ok' }, { k: 'HACS action passes', s: 'ok', v: 'Ran on ' + L().latest, fix: 'View run' }, { k: 'Release includes the files HACS needs', s: 'ok' }, { k: 'README explains how to install', s: 'ok' }];
+}
+function runVersionChecks() {
+  const u = S.upd; clearTimers(); u.vDone = false;
+  const fin = versionChecks(); u.vrows = fin.map(r => ({ k: r.k, s: 'run' })); render();
+  fin.forEach((r, i) => timers.push(setTimeout(() => { if (!S.upd || !S.upd.vrows) return; S.upd.vrows[i] = r; if (i === fin.length - 1) S.upd.vDone = true; if (S.view === 'version') render(); }, 300 + i * 280)));
+}
+function vVersion() {
+  const l = L(), u = S.upd;
+  if (l.latest === l.version) return '<main class="page">' + crumbs([['Your listings', 'goListings'], [l.name, 'openCur'], ['New version', '']]) +
+    '<div class="head"><h1>New version</h1><p class="lead">There’s no release newer than ' + l.version + ' on GitHub yet.</p></div>' +
+    banner('info', 'Nothing to publish', 'Make a new release on GitHub, then come back here. People who installed it keep getting ' + l.version + ' until then.') +
+    '<div>' + hb('Prototype: pretend a new release was made', 'fakeRelease', { appearance: 'outlined', variant: 'warning', size: 's' }) + '</div>' + foot({ back: 'openCur', next: 'openCur', label: 'Back to listing', disabled: true }) + '</main>';
+  const c = countChecks([{ rows: u.vrows || [] }]);
+  return '<main class="page">' + crumbs([['Your listings', 'goListings'], [l.name, 'openCur'], ['New version', '']]) +
+    '<div class="head"><h1>New version: ' + l.latest + '</h1><p class="lead">We compare it with ' + l.version + ', the version in the marketplace now, and run the checks on it.</p></div>' +
+    (u.vDone ? banner('ok', 'Ready to publish', 'All checks passed, so ' + l.latest + ' publishes as soon as you confirm. No review needed.') : banner('run', 'Running checks on ' + l.latest, '')) +
+    '<div class="row" style="gap:24px;align-items:flex-start"><div style="flex:1 1 380px;min-width:0;display:flex;flex-direction:column;gap:24px">' +
+    card('<div class="cardhead"><h2>What changed</h2><span class="note">' + l.version + ' to ' + l.latest + '</span></div>' +
+      '<div class="diff"><span style="font-weight:500">Latest release</span><span class="from">' + l.version + '</span><span class="mono">' + l.latest + '</span></div>' +
+      (l.id === 'solar' ? '<div class="diff"><span style="font-weight:500">Minimum Home Assistant version</span><span class="from">2025.6.0</span><span class="mono">2025.10.0</span></div>' : '') +
+      '<div class="note" style="padding:12px 16px;border-top:1px solid var(--line)">No change to name, description, license or file name.</div>') +
+    card('<div class="cpad" style="gap:8px"><div class="spread" style="align-items:baseline"><h2>Release notes</h2><span class="note">From the ' + l.latest + ' release on GitHub</span></div><p style="margin:0;line-height:1.6">' + (l.id === 'solar' ? 'Adds a 7-day forecast view, a battery charge line and Dutch translations. Needs Home Assistant 2025.10.0 or newer.' : 'Bug fixes and small improvements.') + '</p></div>') + '</div>' +
+    '<div style="flex:1 1 320px;min-width:0;display:flex;flex-direction:column;gap:24px">' +
+    card('<div class="cardhead"><h2>Checks on ' + l.latest + '</h2><span class="note">' + (u.vDone ? 'All passed' : c.run + ' to go') + '</span></div>' + rowsList(u.vrows || [])) +
+    card('<div class="cpad" style="gap:12px"><h2>Your listing</h2><p class="muted" style="margin:0;line-height:1.6">Goals, details and images carry over to ' + l.latest + ' as they are. If this version changes what it does or how it looks, edit the listing now and publish both together.</p><div>' + hb('Edit listing with this version', 'editWithVersion', { appearance: 'outlined', size: 's' }) + '</div></div>') + '</div></div>' +
+    foot({ back: 'openCur', next: 'publishVersion', label: 'Publish ' + l.latest, disabled: !u.vDone, note: u.vDone ? '' : 'Waiting for checks to finish.' }) + '</main>';
+}
+function vEdit() {
+  const l = L(), u = S.upd, d = u.draft;
+  const trail = u.withVersion ? [['Your listings', 'goListings'], [l.name, 'openCur'], ['New version', 'toVersion'], ['Edit listing', '']] : [['Your listings', 'goListings'], [l.name, 'openCur'], ['Edit listing', '']];
+  const miss = missingRequired(d);
+  return '<main class="page">' + crumbs(trail) +
+    '<div class="head"><h1>' + (u.withVersion ? 'Edit listing for ' + l.latest : 'Edit listing') + '</h1><p class="lead">Change what you need. Changes to type and goals go to a reviewer. Everything else publishes when the checks pass.</p></div>' +
+    card('<div class="cpad" style="gap:24px"><h2>Marketplace info</h2>' +
+      '<div class="field"><div class="row" style="gap:8px;align-items:baseline"><span class="flabel">Type</span><span class="note">Change goes to a reviewer</span></div>' + typeBox(d.type, null, 'upd.draft.type') + '</div>' +
+      '<div class="field"><div class="row" style="gap:8px;align-items:baseline"><span class="flabel">Goals</span><span class="note">Change goes to a reviewer</span></div>' + goalChips(d.goals, 'upd.draft.goals') + '</div>' +
+      schemaFields(d.type, d.fields, 'upd.draft') + '</div>') +
+    card('<div class="cpad"><h2>Make it easier to find</h2>' +
+      '<ha-input id="docs2" label="Documentation link" type="url" placeholder="https://" value="' + esc(d.docs) + '" data-bind="upd.draft.docs"></ha-input>' +
+      langField(d.languages, 'upd.draft') + '<span class="note">You can change images in the next step.</span></div>') +
+    foot({ back: u.withVersion ? 'toVersion' : 'openCur', next: 'toEditImages', label: 'Continue to images', disabled: miss.length > 0, note: miss.length ? 'Still needed: ' + miss.join(', ') + '.' : '' }) + '</main>';
+}
+function vEditImages() {
+  const l = L(), u = S.upd, d = u.draft;
+  const trail = u.withVersion ? [['Your listings', 'goListings'], [l.name, 'openCur'], ['New version', 'toVersion'], ['Edit listing', 'toEditKeep'], ['Images', '']] : [['Your listings', 'goListings'], [l.name, 'openCur'], ['Edit listing', 'toEditKeep'], ['Images', '']];
+  const f = d.images.filter(i => i.tech.s === 'fail').length;
+  return '<main class="page">' + crumbs(trail) +
+    '<div class="head"><h1>Images</h1><p class="lead">Add, replace or remove screenshots. We check size, format and sharpness as you add them. Image changes publish when the checks pass.</p></div>' +
+    imagesEditor(d.images, 'upd.draft.images') +
+    foot({ back: 'toEditKeep', next: 'toChanges', label: 'Review changes', disabled: f > 0 || UI.analyzing, note: f ? 'Fix or remove the images marked blocking.' : (UI.analyzing ? 'Checking images…' : '') }) + '</main>';
+}
+function computeChanges(l, d, withVersion) {
+  const auto = [], review = [];
+  if (withVersion) auto.push({ k: 'Version', from: l.version, to: l.latest });
+  if (d.type !== l.type) review.push({ key: 'type', k: 'Type', from: TYPES[l.type].label, to: TYPES[d.type].label });
+  if (d.goals.join(',') !== l.goals.join(',')) review.push({ key: 'goals', k: 'Goals', from: l.goals.join(', ') || 'None', to: d.goals.join(', ') || 'None' });
+  const keys = new Set([...(SCHEMA[l.type] || []), ...(SCHEMA[d.type] || [])].map(f => f.key));
+  keys.forEach(k => { const a = JSON.stringify(l.fields[k] ?? null), b = JSON.stringify(d.fields[k] ?? null); if (a !== b) { const f = [...(SCHEMA[d.type] || []), ...(SCHEMA[l.type] || [])].find(x => x.key === k); const fmt = v => v == null || v === '' ? 'None' : Array.isArray(v) ? (v.join(', ') || 'None') : v === true ? 'Yes' : v === false ? 'No' : v; auto.push({ k: f.label, from: fmt(l.fields[k]), to: fmt(d.fields[k]) }); } });
+  if (d.languages.join(',') !== l.languages.join(',')) auto.push({ k: 'Languages', from: l.languages.join(', ') || 'None', to: d.languages.join(', ') || 'None' });
+  if ((d.docs || '') !== (l.docs || '')) auto.push({ k: 'Documentation link', from: l.docs || 'README', to: d.docs || 'README' });
+  const ni = d.images.map(i => i.id).join(','), oi = l.images.map(i => i.id).join(',');
+  if (ni !== oi) auto.push({ k: 'Images', from: l.images.length + ' image' + (l.images.length === 1 ? '' : 's'), to: d.images.length + ' image' + (d.images.length === 1 ? '' : 's') + (d.images.some(i => !l.images.find(o => o.id === i.id)) ? ', with new ones' : '') });
+  return { auto, review };
+}
+function vChanges() {
+  const l = L(), u = S.upd, ch = computeChanges(l, u.draft, u.withVersion);
+  const trail = u.withVersion ? [['Your listings', 'goListings'], [l.name, 'openCur'], ['New version', 'toVersion'], ['Edit listing', 'toEditKeep'], ['Images', 'toEditImages'], ['Review changes', '']] : [['Your listings', 'goListings'], [l.name, 'openCur'], ['Edit listing', 'toEditKeep'], ['Images', 'toEditImages'], ['Review changes', '']];
+  const group = (title, sub, icon, cls, rows) => card('<div class="cardhead" style="justify-content:flex-start;flex-wrap:nowrap"><span class="dot ' + cls + '" style="width:32px;height:32px">' + ic(icon, 18) + '</span><span style="display:flex;flex-direction:column;gap:2px"><h2>' + title + '</h2><span class="note">' + sub + '</span></span></div>' +
+    rows.map(r => '<div class="diff"><span style="font-weight:500">' + esc(r.k) + '</span><span class="from">' + esc(r.from) + '</span><span>' + esc(r.to) + '</span></div>').join(''));
+  const none = !ch.auto.length && !ch.review.length;
+  const label = ch.review.length && ch.auto.length ? 'Publish and send for review' : ch.review.length ? 'Send for review' : 'Publish changes';
+  return '<main class="page">' + crumbs(trail) + '<div class="head"><h1>Review changes</h1><p class="lead">' + (none ? 'You haven’t changed anything yet.' : 'All checks passed. ' + (ch.review.length ? 'Some changes publish right away, the rest wait for a reviewer.' : 'Everything publishes as soon as you confirm.')) + '</p></div>' +
+    (ch.auto.length ? group('Publishes now', 'Checks passed. These go live as soon as you confirm.', 'check', 's-ok', ch.auto) : '') +
+    (ch.review.length ? group('Goes to a reviewer', 'We open a pull request for these. A reviewer checks that the listing still fits.', 'user', 's-wait', ch.review) : '') +
+    foot({ back: 'toEditImages', next: 'applyChanges', label, disabled: none }) + '</main>';
+}
+function vMove() {
+  const l = L(), u = S.upd;
+  let res = '';
+  if (u.moveChecked === 'missing') res = banner('fail', 'We can’t find this repository', 'Check the link, and that the repository is public.');
+  else if (u.moveRows) res = card(rowsList(u.moveRows));
+  const ok = u.moveChecked === 'ok';
+  return '<main class="page">' + crumbs([['Your listings', 'goListings'], [l.name, 'openCur'], ['Move or rename', '']]) +
+    '<div class="head"><h1>Move or rename</h1><p class="lead">Use this when the repository has a new name or a new owner. A reviewer approves the move.</p></div>' +
+    '<div class="head" style="gap:4px"><span class="note">Listed now as</span><span class="mono" style="font-size:16px">' + esc(l.repo) + '</span></div>' +
+    '<div class="field"><div class="urlrow"><ha-input id="new-url" label="New repository link" type="url" autocomplete="off" placeholder="https://github.com/owner/repository" value="' + esc(u.moveUrl || '') + '" data-bind="upd.moveUrl" data-enter="checkMove"></ha-input>' + hb('Check repository', 'checkMove', { appearance: 'outlined' }) + '</div>' +
+    (l.id === 'solar' ? '<span class="help">Prototype: try <button class="lnk mono" data-act="useMoveExample">https://github.com/solar-cards/solar-forecast-card</button></span>' : '') + '</div>' + res +
+    (ok ? '<p style="margin:0;line-height:1.6">Your listing details and images carry over. People who installed it get updates from the new location once the move is approved.</p>' : '') +
+    foot({ back: 'openCur', next: 'sendMove', label: 'Send for review', disabled: !ok, note: ok ? '' : 'Check the new repository first.' }) + '</main>';
+}
+function vRemove() {
+  const l = L(), u = S.upd;
+  const reasons = [{ value: 'archived', label: 'The project is archived' }, { value: 'replaced', label: 'It’s replaced by another project' }, { value: 'unmaintained', label: 'I no longer maintain it' }, { value: 'other', label: 'Something else' }];
+  return '<main class="page">' + crumbs([['Your listings', 'goListings'], [l.name, 'openCur'], ['Remove', '']]) +
+    '<div class="head"><h1>Remove from the marketplace</h1><p class="lead">Your repository stays on GitHub. Only the listing is removed, after a reviewer confirms it.</p></div>' +
+    card('<div class="cpad" style="gap:12px"><h2>Why are you removing it?</h2>' + selectBox('upd.reason', reasons, u.reason, window.innerWidth < 700 ? 1 : 2) +
+      (u.reason === 'replaced' ? '<ha-input id="repl" label="Link to the replacement" type="url" placeholder="https://github.com/owner/repository" hint="People who installed ' + esc(l.name) + ' see this link." value="' + esc(u.replacement || '') + '" data-bind="upd.replacement"></ha-input>' : '') +
+      (u.reason === 'other' ? '<ha-input id="why" label="Tell the reviewer why" value="' + esc(u.why || '') + '" data-bind="upd.why"></ha-input>' : '') + '</div>') +
+    card('<div class="cpad" style="gap:8px"><h2>What happens</h2><ul style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:4px;line-height:1.6"><li>It no longer shows up in Discover or search.</li><li>People who installed it keep it, and see that it was removed.</li><li>To list it again later, submit it as new.</li></ul></div>') +
+    checkbox('upd.confirm', u.confirm, 'I understand that people won’t be able to install ' + esc(l.name) + ' from the marketplace anymore.') +
+    foot({ back: 'openCur', next: 'sendRemove', label: 'Request removal', red: true, disabled: !u.reason || !u.confirm, note: !u.reason ? 'Pick a reason.' : (!u.confirm ? 'Confirm you understand what removing does.' : '') }) + '</main>';
+}
+function vDone() {
+  const d = S.done;
+  const look = { ok: ['s-ok', 'check'], wait: ['s-wait', 'clock'] }[d.tone];
+  return '<main class="page"><div style="display:flex;flex-direction:column;gap:12px;align-items:flex-start"><span class="dot donemark ' + look[0] + '">' + ic(look[1], 32) + '</span><h1>' + esc(d.title) + '</h1><p style="margin:0;max-width:620px;line-height:1.6">' + esc(d.text) + '</p></div>' +
+    (d.rows ? card(d.rows.map((r, i) => '<div class="row" style="gap:12px;align-items:flex-start;padding:12px 16px;flex-wrap:nowrap;' + (i ? 'border-top:1px solid var(--line)' : '') + '">' + sdot(r.s) + '<span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-weight:500">' + esc(r.k) + '</span><span class="note">' + esc(r.v) + '</span></span>' + (r.time ? '<span class="mono note">' + r.time + '</span>' : '') + '</div>').join(''), ' style="max-width:640px"') : '') +
+    '<div class="row">' + hb('Back to your listings', 'goListings', { appearance: 'outlined' }) + (d.pr ? hb('View pull request #' + d.pr, 'noop', { appearance: 'plain', end: 'ext' }) : '') + '</div></main>';
+}
+
+/* ---------- render ---------- */
+function render() {
+  const active = document.activeElement; const aid = active && active.id;
+  let body;
+  if (S.view === 'submit' && !S.sub) S.view = 'listings';
+  if (['listing', 'version', 'edit', 'editimages', 'changes', 'move', 'remove'].includes(S.view) && !L()) S.view = 'listings';
+  if (['version', 'edit', 'editimages', 'changes', 'move', 'remove'].includes(S.view) && !S.upd) S.view = 'listing';
+  if (['edit', 'editimages', 'changes'].includes(S.view) && !S.upd.draft) S.view = 'listing';
+  if (S.view === 'done' && !S.done) S.view = 'listings';
+  if (!S.user) body = vSignin();
+  else switch (S.view) {
+    case 'submit': body = ({ repo: vRepo, details: vDetails, images: vImages, checks: vChecks, review: vReview })[S.sub.step](); break;
+    case 'listing': body = vListing(); break;
+    case 'version': body = vVersion(); break;
+    case 'edit': body = vEdit(); break;
+    case 'editimages': body = vEditImages(); break;
+    case 'changes': body = vChanges(); break;
+    case 'move': body = vMove(); break;
+    case 'remove': body = vRemove(); break;
+    case 'done': body = vDone(); break;
+    default: body = vListings();
+  }
+  const emptyOn = S.listings.every(l => l.status === 'removed');
+  document.getElementById('app').innerHTML = header() + body +
+    (UI.toast ? '<div class="toast" role="status">' + esc(UI.toast) + '</div>' : '') +
+    '<div class="proto">' +
+    (UI.proto ? card('<div class="panelin"><h2>Prototype controls</h2><span class="muted">Everything here is mocked: no GitHub, no pull requests. Your changes stay in this browser.</span>' +
+      '<ha-checkbox data-act="toggleDown"' + (S.ghDown ? ' checked' : '') + '>Make GitHub sign-in fail</ha-checkbox>' +
+      '<ha-checkbox data-act="toggleEmpty"' + (emptyOn ? ' checked' : '') + '>Show Your listings with no listings</ha-checkbox>' +
+      '<div class="row" style="gap:8px">' + (S.user ? hb('Back to sign in', 'protoSignOut', { appearance: 'outlined', size: 's', start: 'github' }) : '') + hb('Reset all demo data', 'reset', { appearance: 'outlined', variant: 'neutral', size: 's' }) + '</div></div>', ' raised class="hc panel"') : '') +
+    hb('Prototype controls', 'proto', { appearance: 'filled', variant: 'warning', size: 's', start: 'code' }) + '</div>';
+  if (aid) { const el = document.getElementById(aid); if (el) { try { el.focus(); } catch (e) {} } }
+}
+
+/* ---------- state paths ---------- */
+function getPath(p) { return p.split('.').reduce((o, k) => o == null ? o : o[k], S); }
+function setPath(p, v) { const ks = p.split('.'); let o = S; for (let i = 0; i < ks.length - 1; i++) { if (o[ks[i]] == null) o[ks[i]] = {}; o = o[ks[i]]; } o[ks[ks.length - 1]] = v; }
+
+/* ---------- actions ---------- */
+const A = {
+  noop() {},
+  menu() { UI.menu = !UI.menu; render(); },
+  proto() { UI.proto = !UI.proto; render(); },
+  toggle(el) { const p = el.dataset.path; setPath(p, !getPath(p)); save(); render(); },
+  signIn() {
+    if (UI.signing) return;
+    UI.signinTried = true; UI.signing = true; render();
+    setTimeout(() => { UI.signing = false; if (S.ghDown) { render(); return; } S.user = { login: 'sofie-vdb', name: 'Sofie' }; S.view = 'listings'; save(); render(); }, 900);
+  },
+  signOut() { S.user = null; UI.menu = false; UI.signinTried = false; save(); render(); },
+  protoSignOut() { clearTimers(); UI.proto = false; A.signOut(); window.scrollTo(0, 0); },
+  goListings() { clearTimers(); go('listings'); },
+  openListing(el) { S.cur = el.dataset.id; go('listing'); },
+  openCur() { clearTimers(); go('listing'); },
+  approve(el) {
+    const l = L(el.dataset.id); const today_ = today();
+    l.pending.forEach(p => {
+      if (p.kind === 'new') { l.status = 'listed'; l.history.unshift({ k: 'Listed after review', v: today_ }); }
+      if (p.kind === 'edit') { Object.assign(l, p.payload); l.history.unshift({ k: p.summary + ' approved', v: today_ }); }
+      if (p.kind === 'move') { l.repo = p.payload.repo; l.history.unshift({ k: 'Moved to ' + p.payload.repo, v: today_ }); }
+      if (p.kind === 'remove') { l.status = 'removed'; }
+    });
+    l.pending = []; save(); toast('Prototype: the review was approved and merged.');
+  },
+  startSub() { S.sub = newSub(); go('submit'); },
+  useExample(el) { S.sub.url = el.dataset.url; A.checkRepo(null, true); },
+  checkRepo(el, keepUrl) {
+    const sb = S.sub; const inp = document.getElementById('repo-url'); if (!keepUrl && inp && typeof inp.value === 'string') sb.url = inp.value;
+    const full = parseRepo(sb.url);
+    sb.urlError = ''; sb.checked = null; sb.repo = null;
+    if (!full) { sb.urlError = 'Paste a link like https://github.com/owner/repository'; render(); return; }
+    sb.checking = true; render();
+    setTimeout(() => {
+      sb.checking = false;
+      const r = REPOS[full];
+      if (!r) { sb.checked = 'missing'; render(); return; }
+      sb.repo = Object.assign({ full }, r);
+      sb.repoRows = repoChecks(r, full);
+      sb.checked = sb.repoRows.some(x => x.s === 'fail') ? 'fail' : 'ok';
+      if (sb.checked === 'ok') { sb.type = r.type; sb.fields = {}; sb.checks = null; sb.run = 0; }
+      save(); render();
+    }, 700);
+  },
+  subStep(el) { const sb = S.sub; const to = el.dataset.step; if (to === 'checks' && !sb.checks) return; sb.step = to; save(); render(); window.scrollTo(0, 0); },
+  subBack() { const sb = S.sub; const i = ORDER.indexOf(sb.step); clearTimers(); if (sb.step === 'checks' && !sb.checksDone) sb.checks = null; sb.step = ORDER[Math.max(0, i - 1)]; save(); render(); window.scrollTo(0, 0); },
+  subNext() {
+    const sb = S.sub; const i = ORDER.indexOf(sb.step);
+    if (i >= 1 && missingRequired(sb).length) { sb.step = 'details'; render(); toast('Fill in the required details first.'); return; }
+    sb.step = ORDER[i + 1]; sb.maxStep = Math.max(sb.maxStep, i + 1);
+    if (sb.step === 'checks') runChecks();
+    save(); render(); window.scrollTo(0, 0);
+  },
+  toImages() { if (S.view === 'submit') { S.sub.step = 'images'; render(); window.scrollTo(0, 0); } },
+  refreshRepo() { toast('Refreshed from GitHub. Nothing changed.'); },
+  rerun() { runChecks(); },
+  submit() {
+    const sb = S.sub, r = sb.repo; S.pr += 1;
+    const id = 'l' + Date.now().toString(36);
+    S.listings.unshift({ id, name: r.name, repo: r.full, type: sb.type, desc: r.desc, version: r.release, latest: r.release, stars: r.stars, goals: sb.goals.slice(), fields: sb.fields, languages: sb.languages.slice(), docs: sb.docs, images: sb.images.slice(), status: 'review', pending: [{ kind: 'new', pr: S.pr, summary: 'New submission' }], access: 'owner', history: [{ k: 'Submitted', v: today() }] });
+    const c = countChecks(sb.checks); const t = new Date().toTimeString().slice(0, 5);
+    S.done = { tone: 'ok', title: 'Submitted', text: 'We opened a pull request in hacs/default in your name, with the check results attached. You’ll get GitHub notifications when a reviewer comments.', pr: S.pr,
+      rows: [{ k: 'Checks passed', v: c.ok + ' passed' + (c.warn ? ', ' + c.warn + (c.warn > 1 ? ' warnings' : ' warning') : ''), s: 'ok', time: sb.lastRun || t }, { k: 'Pull request opened', v: 'hacs/default #' + S.pr, s: 'ok', time: t }, { k: 'Waiting for a reviewer', v: 'You’ll get a GitHub notification on every comment.', s: 'wait' }, { k: 'Listed in the marketplace', v: 'Shows up in Discover after merge.', s: 'skip' }] };
+    S.sub = null; go('done');
+  },
+  goal(el) {
+    const path = el.dataset.path, g = el.dataset.val; const arr = getPath(path);
+    if (arr.includes(g)) arr.splice(arr.indexOf(g), 1); else if (arr.length < 2) arr.push(g); else { render(); toast('Pick up to 2 goals. Remove one first.'); return; }
+    save(); render();
+  },
+  tagAdd(el) { const p = el.dataset.path; let arr = getPath(p); if (!Array.isArray(arr)) { arr = []; setPath(p, arr); } if (!arr.includes(el.dataset.val)) arr.push(el.dataset.val); UI.sugg = null; save(); render(); const inp = document.querySelector('[data-sugg="' + p + '"]'); if (inp) { try { inp.focus(); } catch (e) {} } },
+  imgRemove(el) { const arr = getPath(el.dataset.path); const i = arr.findIndex(x => x.id === el.dataset.id); if (i > -1) arr.splice(i, 1); save(); render(); },
+  pickFiles(el) { const inp = document.getElementById(el.dataset.target); if (inp) inp.click(); },
+  addSamples(el) {
+    const arr = getPath(el.dataset.path); UI.analyzing = true; render();
+    setTimeout(() => { [['light', 'screenshot-light.png'], ['dark', 'screenshot-dark.png'], ['small', 'old-screenshot.png']].forEach(s => { if (arr.length < 6) arr.push(sampleImage(s[0], s[1])); }); UI.analyzing = false; save(); render(); }, 50);
+  },
+  toVersion() { const l = L(); if (!S.upd || S.upd.id !== l.id || !S.upd.draft) S.upd = { id: l.id, draft: draftFrom(l) }; S.upd.withVersion = false; go('version'); if (l.latest !== l.version && !S.upd.vDone) runVersionChecks(); },
+  fakeRelease() { const l = L(); const m = l.version.match(/^v?(\d+)\.(\d+)\.(\d+)/); l.latest = 'v' + m[1] + '.' + m[2] + '.' + (Number(m[3]) + 1); save(); A.toVersion(); },
+  editWithVersion() { S.upd.withVersion = true; go('edit'); },
+  toEdit() { const l = L(); S.upd = { id: l.id, draft: draftFrom(l), withVersion: false }; go('edit'); },
+  toEditKeep() { go('edit'); },
+  toChanges() { go('changes'); },
+  toEditImages() { go('editimages'); },
+  applyChanges() {
+    const l = L(), u = S.upd, ch = computeChanges(l, u.draft, u.withVersion), d = u.draft;
+    const keepType = l.type, keepGoals = l.goals.slice();
+    l.fields = d.fields; l.languages = d.languages; l.docs = d.docs; l.images = d.images;
+    const t = today();
+    if (u.withVersion) { l.history.unshift({ k: l.latest + ' published automatically', v: t }); l.version = l.latest; }
+    if (ch.auto.filter(x => x.k !== 'Version').length) l.history.unshift({ k: 'Listing updated', v: t });
+    let pr = null;
+    if (ch.review.length) { S.pr += 1; pr = S.pr; const payload = {}; if (d.type !== keepType) payload.type = d.type; if (d.goals.join() !== keepGoals.join()) payload.goals = d.goals.slice(); l.pending.push({ kind: 'edit', pr, summary: ch.review.map(r => r.k).join(' and ') + ' change', payload }); }
+    S.done = ch.review.length
+      ? { tone: ch.auto.length ? 'ok' : 'wait', title: ch.auto.length ? 'Changes sent' : 'Sent for review', text: ch.auto.length ? 'Part of your changes are live now. The rest waits for a reviewer.' : 'We opened a pull request in hacs/default in your name. Nothing changes in the marketplace until a reviewer approves it.', pr,
+          rows: [...(ch.auto.length ? [{ k: 'Published', v: ch.auto.map(x => x.k === 'Version' ? l.version : x.k.toLowerCase()).join(', '), s: 'ok' }] : []), { k: 'In review', v: ch.review.map(x => x.k).join(', '), s: 'wait' }] }
+      : { tone: 'ok', title: u.withVersion ? l.version + ' is published' : 'Changes published', text: 'It’s in the marketplace now.' + (u.withVersion ? ' People who installed ' + l.name + ' see the update in Home Assistant.' : ''), rows: null };
+    S.upd = null; save(); go('done');
+  },
+  publishVersion() {
+    const l = L(); l.history.unshift({ k: l.latest + ' published automatically', v: today() }); l.version = l.latest;
+    S.done = { tone: 'ok', title: l.version + ' is published', text: 'It’s in the marketplace now. People who installed ' + l.name + ' see the update in Home Assistant.', rows: null };
+    S.upd = null; save(); go('done');
+  },
+  toMove() { const l = L(); S.upd = { id: l.id, moveUrl: '', moveRows: null, moveChecked: null }; go('move'); },
+  useMoveExample() { S.upd.moveUrl = 'https://github.com/solar-cards/solar-forecast-card'; A.checkMove(null, true); },
+  checkMove(el, keepUrl) {
+    const l = L(), u = S.upd; const inp = document.getElementById('new-url'); if (!keepUrl && inp && typeof inp.value === 'string') u.moveUrl = inp.value;
+    const full = parseRepo(u.moveUrl); u.moveRows = null; u.moveChecked = null;
+    if (!full) { u.moveChecked = 'missing'; render(); return; }
+    const r = REPOS[full];
+    if (!r) { u.moveChecked = 'missing'; render(); return; }
+    const same = r.movedFrom === l.repo;
+    u.moveRows = [same ? { k: 'Same project', s: 'ok', v: 'GitHub sends the old link here, and the history matches.' } : { k: 'Same project', s: 'fail', v: full === l.repo ? 'That’s the link it’s listed under now.' : 'This looks like a different project. To list it, submit it as new.' },
+      { k: 'Public repository', s: 'ok' }, r.release ? { k: 'Has a release', s: 'ok', v: r.release } : { k: 'Has a release', s: 'fail', v: 'No releases yet.' },
+      { k: 'You can submit it', s: 'ok', v: 'You have write access in ' + full.split('/')[0] + '.' }];
+    u.moveChecked = u.moveRows.some(x => x.s === 'fail') ? 'fail' : 'ok'; u.moveTo = full; render();
+  },
+  sendMove() {
+    const l = L(); S.pr += 1; l.pending.push({ kind: 'move', pr: S.pr, summary: 'Move to ' + S.upd.moveTo, payload: { repo: S.upd.moveTo } });
+    S.done = { tone: 'wait', title: 'Sent for review', text: 'We opened a pull request in hacs/default in your name. Nothing changes in the marketplace until a reviewer approves the move.', pr: S.pr, rows: null }; S.upd = null; save(); go('done');
+  },
+  toRemove() { const l = L(); S.upd = { id: l.id, reason: null, replacement: '', confirm: false }; go('remove'); },
+  sendRemove() {
+    const l = L(); S.pr += 1; l.pending.push({ kind: 'remove', pr: S.pr, summary: 'Removal' });
+    S.done = { tone: 'wait', title: 'Removal requested', text: 'We opened a pull request in hacs/default in your name. ' + l.name + ' stays listed until a reviewer confirms the removal.', pr: S.pr, rows: null }; S.upd = null; save(); go('done');
+  },
+  toggleDown() { S.ghDown = !S.ghDown; save(); render(); },
+  toggleEmpty() {
+    const emptyOn = S.listings.every(l => l.status === 'removed');
+    if (!emptyOn) { S._hidden = S.listings; S.listings = []; } else { S.listings = S._hidden || seed().listings; ensureSampleImages(); }
+    save(); render();
+  },
+  reset() { clearTimers(); try { localStorage.removeItem(KEY); } catch (e) {} S = seed(); ensureSampleImages(); UI = { menu: false, proto: false, toast: '', drag: false, sugg: null }; render(); window.scrollTo(0, 0); toast('Demo data reset. Start by signing in with GitHub.'); },
+};
+
+/* ---------- events ---------- */
+const app = document.getElementById('app');
+app.addEventListener('click', e => {
+  const t = e.target.closest('[data-act]');
+  if (UI.menu && !e.target.closest('.menu') && !(t && t.dataset.act === 'menu')) { UI.menu = false; render(); if (!t) return; }
+  if (UI.sugg && !e.target.closest('.suggwrap')) { UI.sugg = null; const box = app.querySelector('.sugg'); if (box) box.remove(); }
+  if (!t) return;
+  e.preventDefault();
+  if (t.hasAttribute('disabled') || t.hasAttribute('loading')) return;
+  const fn = A[t.dataset.act]; if (fn) fn(t);
+});
+app.addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset && t.dataset.file) handleFiles(t.dataset.file, t.files);
+});
+app.addEventListener('value-changed', e => {
+  const t = e.target;
+  if (!t || !t.dataset || !t.dataset.radio || !e.detail) return;
+  const path = t.dataset.radio;
+  setPath(path, e.detail.value);
+  if (/\.type$/.test(path)) {
+    const o = getPath(path.replace(/\.type$/, '')); const keep = {};
+    (SCHEMA[o.type] || []).forEach(f => { if (o.fields[f.key] != null) keep[f.key] = o.fields[f.key]; });
+    o.fields = keep;
+  }
+  save(); render();
+});
+app.addEventListener('remove', e => {
+  const t = e.target;
+  if (!t || !t.dataset || !t.dataset.path || t.dataset.val == null) return;
+  e.preventDefault();
+  const arr = getPath(t.dataset.path) || []; const i = arr.indexOf(t.dataset.val); if (i > -1) arr.splice(i, 1);
+  save(); render();
+}, true);
+app.addEventListener('input', e => {
+  const t = e.target;
+  if (!t || !t.dataset) return;
+  if (t.dataset.bind) { setPath(t.dataset.bind, t.value); save(); updateMeter(); return; }
+  if (t.dataset.sugg) {
+    const q = String(t.value || '').trim().toLowerCase(); const src = t.dataset.src === 'LANGS' ? LANGS : INTEGRATIONS; const cur = getPath(t.dataset.sugg) || [];
+    const items = q ? src.filter(x => x.toLowerCase().includes(q) && !cur.includes(x)).slice(0, 6) : [];
+    UI.sugg = { path: t.dataset.sugg, items };
+    const box = t.parentNode.querySelector('.sugg'); if (box) box.remove();
+    t.insertAdjacentHTML('afterend', suggBox(t.dataset.sugg));
+  }
+});
+app.addEventListener('keydown', e => {
+  const t = e.target;
+  if (!t || !t.dataset) return;
+  if (t.dataset.enter && e.key === 'Enter') { e.preventDefault(); if (t.dataset.bind) setPath(t.dataset.bind, t.value); A[t.dataset.enter](); return; }
+  if (t.dataset.sugg && e.key === 'Enter') { e.preventDefault(); const first = t.parentNode.querySelector('.sugg button'); if (first) A.tagAdd(first); }
+  if (t.dataset.sugg && e.key === 'Escape') { UI.sugg = null; const box = t.parentNode.querySelector('.sugg'); if (box) box.remove(); }
+});
+app.addEventListener('dragover', e => { const d = e.target.closest('[data-drop]'); if (d) { e.preventDefault(); if (!UI.drag) { UI.drag = true; d.classList.add('over'); } } });
+app.addEventListener('dragleave', e => { const d = e.target.closest('[data-drop]'); if (d && !d.contains(e.relatedTarget)) { UI.drag = false; d.classList.remove('over'); } });
+app.addEventListener('drop', e => { const d = e.target.closest('[data-drop]'); if (d) { e.preventDefault(); UI.drag = false; handleFiles(d.dataset.drop, e.dataTransfer.files); } });
+async function handleFiles(path, files) {
+  const arr = getPath(path); const list = Array.from(files || []).slice(0, Math.max(0, 6 - arr.length));
+  if (!list.length) { toast('You can add up to 6 images.'); return; }
+  UI.analyzing = true; render();
+  for (const f of list) { arr.push(await analyzeFile(f)); }
+  UI.analyzing = false; save(); render();
+}
+function updateMeter() {
+  if (S.view !== 'submit' || !S.sub || S.sub.step !== 'details') return;
+  const [d, t] = completeness(S.sub); const m = document.getElementById('meter'), mt = document.getElementById('meter-txt');
+  const pct = Math.round(d / t * 100);
+  if (m) { m.setAttribute('value', pct); try { m.value = pct; } catch (e) {} }
+  if (mt) mt.textContent = d + ' of ' + t;
+}
+
+/* resume: checks that were mid-run start again */
+if (S.user && S.view === 'submit' && S.sub && S.sub.step === 'checks' && !S.sub.checksDone) { S.sub.run = Math.max(0, S.sub.run - 1); runChecks(); }
+if (S.user && S.view === 'version' && S.upd && !S.upd.vDone) runVersionChecks();
+render();
+})();
+</script>
+
+</body></html>

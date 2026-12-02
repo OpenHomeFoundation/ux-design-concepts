@@ -1,0 +1,175 @@
+/* Home Assistant design system: page base and layout helpers.
+   The components style themselves (shadow DOM). This file only gives a page
+   what the Home Assistant app gives its <body>, and a few layout classes to
+   compose screens the way the app does. Values are the frontend's own:
+   src/html/_style_base.html.template, src/layouts/home-assistant-main.ts,
+   src/panels/lovelace/hui-root.ts, src/panels/lovelace/views/hui-sections-view.ts. */
+
+@font-face { font-family: "Roboto"; font-display: swap; font-weight: 300; font-style: normal; src: url("../fonts/Roboto-Light.woff2") format("woff2"); }
+@font-face { font-family: "Roboto"; font-display: swap; font-weight: 400; font-style: normal; src: url("../fonts/Roboto-Regular.woff2") format("woff2"); }
+@font-face { font-family: "Roboto"; font-display: swap; font-weight: 400; font-style: italic; src: url("../fonts/Roboto-RegularItalic.woff2") format("woff2"); }
+@font-face { font-family: "Roboto"; font-display: swap; font-weight: 500; font-style: normal; src: url("../fonts/Roboto-Medium.woff2") format("woff2"); }
+@font-face { font-family: "Roboto"; font-display: swap; font-weight: 700; font-style: normal; src: url("../fonts/Roboto-Bold.woff2") format("woff2"); }
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  background-color: var(--primary-background-color);
+  color: var(--primary-text-color);
+}
+
+body {
+  font-family: var(--ha-font-family-body);
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-font-smoothing: antialiased;
+  font-size: var(--ha-font-size-m);
+  font-weight: var(--ha-font-weight-normal);
+  line-height: normal;
+  margin: 0;
+  padding: 0;
+}
+
+/* Elements that are not defined yet stay invisible, so nothing jumps. */
+:not(:defined) {
+  visibility: hidden;
+}
+
+/* ---- Previews ----------------------------------------------------------- */
+
+/* The stage of the contributors site: examples next to each other. */
+.ha-preview {
+  padding: var(--ha-space-4);
+}
+.ha-stage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ha-space-3);
+  padding: var(--ha-space-6);
+  border-radius: var(--ha-border-radius-lg);
+  background: var(--card-background-color);
+}
+.ha-stage + .ha-stage {
+  margin-top: var(--ha-space-3);
+}
+.ha-stage--stack {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+/* ---- App shell ------------------------------------------------------------
+   <div class="ha-app">
+     <ha-sidebar ...></ha-sidebar>            (or <nav class="ha-app-sidebar">)
+     <div class="ha-app-main">
+       <header class="ha-toolbar"><ha-menu-button/> <div class="ha-toolbar-title">Overview</div> <ha-icon-button/> </header>
+       <main class="ha-sections"> ... </main>
+     </div>
+   </div> */
+.ha-app {
+  display: flex;
+  min-height: 100vh;
+  background: var(--primary-background-color);
+}
+.ha-app > ha-sidebar,
+.ha-app-sidebar {
+  flex: none;
+  width: 56px;
+  border-inline-end: 1px solid var(--divider-color);
+  background: var(--sidebar-background-color);
+  height: 100vh;
+  position: sticky;
+  top: 0;
+}
+.ha-app.ha-app--expanded > ha-sidebar,
+.ha-app.ha-app--expanded > .ha-app-sidebar {
+  width: 256px;
+}
+.ha-app-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* The top app bar of a dashboard (hui-root .toolbar). */
+.ha-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  height: var(--header-height);
+  box-sizing: border-box;
+  padding: 0 12px;
+  background-color: var(--app-header-background-color);
+  color: var(--app-header-text-color);
+  border-bottom: var(--app-header-border-bottom);
+  font-size: var(--ha-font-size-xl);
+  font-weight: var(--ha-font-weight-normal);
+}
+.ha-toolbar-title {
+  margin-inline-start: var(--ha-space-6);
+  line-height: var(--ha-line-height-normal);
+  flex-grow: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* ---- Sections view (hui-sections-view) -----------------------------------
+   <main class="ha-sections" style="--column-count: 3">
+     <div class="ha-badges"> <hui-badge ...></hui-badge> </div>
+     <div class="ha-sections-grid">
+       <section class="ha-section">
+         <hui-card class="ha-span-12" data-props='{"config":{"type":"heading","heading":"Living room"}}'></hui-card>
+         <hui-card class="ha-span-6" ...tile...></hui-card>
+       </section>
+     </div>
+   </main> */
+.ha-sections {
+  --row-height: 56px;
+  --row-gap: 8px;
+  --column-gap: 32px;
+  --column-max-width: 500px;
+  --column-min-width: 320px;
+  --column-count: 3;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0 auto;
+  padding: 0 var(--column-gap) var(--ha-space-6);
+  max-width: calc(var(--column-count) * var(--column-max-width) + (var(--column-count) + 1) * var(--column-gap));
+}
+@media (max-width: 600px) {
+  .ha-sections {
+    --column-gap: 8px;
+  }
+}
+.ha-badges {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--ha-space-2);
+  padding-top: var(--ha-space-6);
+}
+.ha-sections-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(var(--column-min-width), 100%), 1fr));
+  gap: 24px var(--column-gap);
+  padding: 24px 0;
+  align-items: start;
+}
+/* A section: a 12 column grid of cards (hui-grid-section). */
+.ha-section {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-auto-rows: auto;
+  gap: var(--row-gap);
+  border-radius: var(--ha-border-radius-xl);
+}
+.ha-section > * { grid-column: span 12; }
+.ha-section > .ha-span-3 { grid-column: span 3; }
+.ha-section > .ha-span-4 { grid-column: span 4; }
+.ha-section > .ha-span-6 { grid-column: span 6; }
+.ha-section > .ha-span-12 { grid-column: span 12; }
